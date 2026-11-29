@@ -37,6 +37,8 @@ mobile/
 ├── .env.template             # Env template (committed). Copy to .env
 ├── .env                      # Local env vars (git-ignored)
 ├── app.json                  # Expo config: icons, splash, plugins, experiments
+├── plugins/                  # Local Expo config plugins (with-private-ca: trust the server's private CA)
+├── certs/                    # Public CA certificates bundled for that plugin (never private keys)
 ├── eslint.config.js          # ESLint flat config (eslint-config-expo)
 ├── tamagui.config.ts         # Tamagui tokens/themes/media (v6 preset; longhand props enabled)
 ├── tsconfig.json             # Extends expo/tsconfig.base; `@/*` → src/*
@@ -418,7 +420,8 @@ Password for all three: **`password123`**.
 Re-run `npm run db:seed` to reset them (for example, to re-open today after submitting it). The **Skip sign-in** button only exists in mock mode: its fake token gets a 401 from the real server. Details: [server/PROJECT_STRUCTURE.md → Seed data](../server/PROJECT_STRUCTURE.md#seed-data-test-accounts).
 
 ### app.json highlights
-- Plugins: `expo-router`, `expo-splash-screen`, `expo-secure-store`
+- Plugins: `expo-router`, `expo-splash-screen`, `expo-secure-store`, `./plugins/with-private-ca`
+- **Private CA (Android).** The server's certificate comes from a private CA. Android apps ignore CAs installed on the phone, so `with-private-ca` bundles `certs/root-ca.pem` and trusts it **only** for the domains in its `app.json` options (other hosts: system CAs only). Release builds are HTTPS-only; debug builds also allow plain HTTP so they can load JavaScript from Metro. After changing the certificate or domains: `npx expo prebuild -p android`, then rebuild. The server must send its full chain (certificate + intermediate)
 - `userInterfaceStyle: "automatic"` (required for the system theme)
 - Experiments: `typedRoutes` (hrefs are type-checked; types regenerate on `expo start`), `reactCompiler`
 

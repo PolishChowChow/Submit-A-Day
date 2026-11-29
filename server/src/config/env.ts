@@ -130,7 +130,7 @@ export function validateEnv(raw: Record<string, unknown>): Env {
 
   return {
     NODE_ENV: nodeEnv,
-    PORT: readInt(raw, 'PORT', 3000),
+    PORT: readInt(raw, 'PORT', 4001),
     ...readDatabaseEnv(raw, nodeEnv),
     JWT_SECRET: jwtSecret,
     JWT_EXPIRES_IN: readInt(raw, 'JWT_EXPIRES_IN', 60 * 60 * 24 * 7),

@@ -13,7 +13,7 @@ describe('validateEnv', () => {
   it('applies defaults', () => {
     expect(validateEnv(base)).toMatchObject({
       NODE_ENV: 'development',
-      PORT: 3000,
+      PORT: 4001,
       DB_HOST: '127.0.0.1',
       DB_PORT: 3306,
       DB_PASSWORD: '',

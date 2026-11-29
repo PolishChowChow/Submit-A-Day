@@ -17,7 +17,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.polishchowchow.submitaday"
     },
     "web": {
       "output": "server",
@@ -33,11 +34,32 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "./plugins/with-private-ca",
+        {
+          "domains": [
+            "vps-enchanted-forrest.com"
+          ],
+          "certificates": [
+            "./certs/root-ca.pem"
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "73707e2d-7bbb-4eed-b141-9edde0a1c086"
+      }
     }
   }
 }

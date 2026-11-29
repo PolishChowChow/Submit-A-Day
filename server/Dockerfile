@@ -25,11 +25,11 @@ COPY --from=build --chown=node:node /app/dist ./dist
 
 # Not root.
 USER node
-EXPOSE 3000
+EXPOSE 4001
 
 # /api/health checks the database too (503 when MySQL is unreachable).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD wget -qO- "http://127.0.0.1:${PORT:-3000}/api/health" > /dev/null || exit 1
+  CMD wget -qO- "http://127.0.0.1:${PORT:-4001}/api/health" > /dev/null || exit 1
 
 # Pending migrations run on boot (DB_SYNCHRONIZE is off in production), then it listens.
 CMD ["node", "dist/main.js"]
