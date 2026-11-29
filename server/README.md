@@ -34,6 +34,10 @@ NestJS + TypeORM + MySQL backend for the mobile app in [`../mobile`](../mobile).
 3. Point the app at it: in `mobile/.env` set `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_USE_MOCKS=false`
    (an Android emulator needs `http://10.0.2.2:3000`; a phone needs your PC's LAN IP).
 
+## Deploy
+
+The API ships as a Docker image built from `server/` only (CI pushes it to GHCR on `main`); the host runs `compose.prod.yml` with its own `.env.production`. Schema changes are TypeORM migrations, applied on boot. Steps: [PROJECT_STRUCTURE.md → Deployment](PROJECT_STRUCTURE.md#deployment).
+
 ## Test
 
 ```bash

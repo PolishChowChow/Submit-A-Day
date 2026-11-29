@@ -35,6 +35,8 @@ Run typecheck, lint, unit and e2e tests before declaring any task done.
 - **Every request body has a DTO** with class-validator rules. The global pipe rejects unknown properties.
 - **Entity relations use `Relation<T>`.** Without it, circular imports crash at load time under ESM.
 - **Never enable `DB_SYNCHRONIZE` outside development**, and don't write code that depends on it.
+- **Every entity change ships with a migration** (`npm run db:migration:generate`, then list it in `src/database/migrations/index.ts`). Never edit a migration that may have run somewhere: add a new one. `npm run db:migration:check` must pass.
+- **Nothing secret in the image.** `.env*` stays out of the Docker build context (`.dockerignore`); production settings come from the host's `.env.production`.
 - **Never log request bodies, tokens or passwords.**
 - If a service starts using a repository method the e2e fake lacks (`test/fake-database.module.ts`), add it to the fake.
 - Don't commit `.env`. New env vars go in `config/env.ts`, `.env.example` and `PROJECT_STRUCTURE.md`.

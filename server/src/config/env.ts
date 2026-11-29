@@ -76,6 +76,40 @@ export function parseOrigins(value: string): string[] {
     .filter(Boolean);
 }
 
+export type DatabaseEnv = Pick<
+  Env,
+  | 'DB_HOST'
+  | 'DB_PORT'
+  | 'DB_USER'
+  | 'DB_PASSWORD'
+  | 'DB_NAME'
+  | 'DB_SYNCHRONIZE'
+>;
+
+/**
+ * The DB_* settings alone. Shared by validateEnv (the app) and src/database/data-source.ts (the
+ * TypeORM migration CLI, which shouldn't need JWT or GitHub settings just to reach the database).
+ */
+export function readDatabaseEnv(
+  raw: Record<string, unknown>,
+  nodeEnv: string,
+): DatabaseEnv {
+  const synchronize = readBool(raw, 'DB_SYNCHRONIZE', false);
+  if (synchronize && nodeEnv === 'production') {
+    // Production schema changes go through migrations (src/database/migrations), never sync.
+    throw new Error('DB_SYNCHRONIZE must not be enabled in production');
+  }
+  return {
+    DB_HOST: readString(raw, 'DB_HOST', '127.0.0.1'),
+    DB_PORT: readInt(raw, 'DB_PORT', 3306),
+    DB_USER: readString(raw, 'DB_USER'),
+    // An empty password is allowed for a local throwaway database.
+    DB_PASSWORD: typeof raw.DB_PASSWORD === 'string' ? raw.DB_PASSWORD : '',
+    DB_NAME: readString(raw, 'DB_NAME'),
+    DB_SYNCHRONIZE: synchronize,
+  };
+}
+
 /** Passed to ConfigModule as `validate`: throws on bad config, returns the typed values. */
 export function validateEnv(raw: Record<string, unknown>): Env {
   const nodeEnv = readString(raw, 'NODE_ENV', 'development');
@@ -94,21 +128,10 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     );
   }
 
-  const synchronize = readBool(raw, 'DB_SYNCHRONIZE', false);
-  if (synchronize && nodeEnv === 'production') {
-    throw new Error('DB_SYNCHRONIZE must not be enabled in production');
-  }
-
   return {
     NODE_ENV: nodeEnv,
     PORT: readInt(raw, 'PORT', 3000),
-    DB_HOST: readString(raw, 'DB_HOST', '127.0.0.1'),
-    DB_PORT: readInt(raw, 'DB_PORT', 3306),
-    DB_USER: readString(raw, 'DB_USER'),
-    // An empty password is allowed for a local throwaway database.
-    DB_PASSWORD: typeof raw.DB_PASSWORD === 'string' ? raw.DB_PASSWORD : '',
-    DB_NAME: readString(raw, 'DB_NAME'),
-    DB_SYNCHRONIZE: synchronize,
+    ...readDatabaseEnv(raw, nodeEnv),
     JWT_SECRET: jwtSecret,
     JWT_EXPIRES_IN: readInt(raw, 'JWT_EXPIRES_IN', 60 * 60 * 24 * 7),
     CORS_ORIGINS: parseOrigins(readString(raw, 'CORS_ORIGINS', '')),

@@ -32,6 +32,7 @@ NestJS REST API for the Submit-A-Day mobile app (`../mobile`). Node 24, ESM, Typ
 [Configuration](#configuration) ·
 [Testing](#testing) ·
 [Commands](#scripts--commands) ·
+[Deployment](#deployment) ·
 [Not done yet](#not-done-yet) ·
 [Dependencies](#key-dependencies)
 
@@ -43,7 +44,10 @@ NestJS REST API for the Submit-A-Day mobile app (`../mobile`). Node 24, ESM, Typ
 server/
 ├── .env.example                  # Env template (committed). Copy to .env
 ├── .env                          # Local env vars (git-ignored); also read by compose.yml
+├── .env.production.example       # Template for .env.production on the deploy host (never committed)
 ├── compose.yml                   # Local MySQL 8.4 container (npm run db:up)
+├── compose.prod.yml              # Production: API image + MySQL on one host (see Deployment)
+├── Dockerfile / .dockerignore    # Production image: dist/ + prod node_modules, built from server/ only
 ├── nest-cli.json                 # Nest CLI: sourceRoot src, clears dist on build
 ├── tsconfig.json                 # nodenext ESM, decorators + emitDecoratorMetadata
 ├── tsconfig.build.json           # Build config (excludes test/ and *.spec.ts)
@@ -60,6 +64,9 @@ server/
 │   │   └── env.spec.ts
 │   ├── database/
 │   │   ├── database.module.ts    # TypeORM MySQL connection (swapped for a fake in e2e)
+│   │   ├── database-options.ts   # Shared MySQL options + ENTITIES: synchronize in dev, migrations otherwise
+│   │   ├── data-source.ts        # For the TypeORM CLI only (npm run db:migrate / db:migration:*)
+│   │   ├── migrations/           # Schema history; index.ts lists them (MIGRATIONS), oldest first
 │   │   └── seed.ts               # Dev seed: test accounts with tasks + history (npm run db:seed)
 │   │
 │   ├── common/                   # Cross-cutting, feature-agnostic
@@ -356,12 +363,13 @@ Throw Nest's HTTP exceptions from services: `NotFoundException`, `ConflictExcept
 
 ## Database (TypeORM + MySQL)
 
-Configured in `database/database.module.ts`:
+Configured in `database/database-options.ts` (shared with the migration CLI) and `database/database.module.ts`:
 
 | Option | Value | Why |
 |---|---|---|
 | `autoLoadEntities` | `true` | Entities register themselves through `TypeOrmModule.forFeature([...])` in their module; no global list to maintain |
 | `synchronize` | `DB_SYNCHRONIZE` | Creates/alters tables from the entities. **Development only**: `validateEnv` refuses it in production |
+| `migrations` / `migrationsRun` | `MIGRATIONS` / `!DB_SYNCHRONIZE` | Without synchronize (always in production), pending migrations run on boot, before the first request. Each in its own transaction |
 | `charset` | `utf8mb4` | Full Unicode (emoji in notes and titles) |
 | `timezone` | `'Z'` | `DATETIME` values are read and written as UTC |
 | `dateStrings` | `['DATE']` | `DATE` columns come back as `'YYYY-MM-DD'` strings. A JS `Date` would be midnight in some timezone and can shift the day |
@@ -372,8 +380,26 @@ Configured in `database/database.module.ts`:
 - Give every column an explicit `type` (and `length`). Don't rely on TypeORM's inference.
 - Keep the foreign key as a plain column (`userId`) next to the relation, so services can filter by it without joins.
 - Wrap relation property types in **`Relation<T>`** (`user?: Relation<User>`). This project is ESM; without the wrapper, `emitDecoratorMetadata` references the other class at load time, and circular imports (`Day` ↔ `DayTask`) crash with "Cannot access before initialization".
-- `createdAt`: `@CreateDateColumn({ type: 'datetime', precision: 3 })`. Millisecond precision keeps creation order stable.
+- `createdAt`: `@CreateDateColumn({ type: 'datetime', precision: 6 })`. Must match MySQL's `CURRENT_TIMESTAMP(6)` default; keeps creation order stable.
+- **Every schema change needs a migration** (see [Migrations](#migrations)). CI fails when the entities and the migrations disagree.
 - Entities never leave the service layer as-is. Map them with a `to<Name>Response()` function (`toUserResponse`, `toTaskResponse`, `toDayResponse`). That's what keeps `passwordHash` out of responses.
+
+### Migrations
+
+Production never uses `synchronize`: the schema is the list in `src/database/migrations/index.ts`, applied in order on boot. Development keeps `DB_SYNCHRONIZE=true`, so you don't run migrations day to day, but you **write** one for every entity change:
+
+1. Change the entity.
+2. Generate it against a database at the **previous** schema (an empty one with the existing migrations applied, not your synchronized dev DB, which already matches the entities):
+   ```bash
+   npm run db:migration:generate -- src/database/migrations/AddTaskColor
+   ```
+   `DB_*` environment variables pick the database (they override `.env`). Read the generated SQL: it's what production will run.
+3. Import the class in `migrations/index.ts` and append it to `MIGRATIONS`.
+4. `npm run db:migrate`, then `npm run db:migration:check` (exit 0 = entities and migrations agree). CI runs the same two against an empty MySQL.
+
+`npm run db:migration:revert` undoes the latest one. An index MySQL uses for a foreign key can't simply be dropped (`ER_DROP_INDEX_FK`): add the new index first, drop the old one in a later migration.
+
+Switching an existing synchronized database to migrations: it has the tables but no `migrations` table, so the initial migration would fail with "table exists". Start from an empty database (`npm run db:reset`, data lost), or insert the initial migration's row into `migrations` by hand once.
 
 ### Local MySQL (Docker)
 
@@ -394,7 +420,7 @@ npm run db:reset   # stop AND delete all data (docker compose down -v)
 - **Healthcheck:** `mysqladmin ping` over TCP as the app user. It turns healthy only once the real server accepts that user, not during first-run initialization. The first start takes ~20–30 s.
 ### Seed data (test accounts)
 
-`npm run db:seed` (`src/database/seed.ts`) inserts test accounts through TypeORM. The tables must exist first: start the API once with `DB_SYNCHRONIZE=true`. Like the API, it needs a complete `.env`, including the `GITHUB_*` values.
+`npm run db:seed` (`src/database/seed.ts`) inserts test accounts through TypeORM. The tables must exist first: start the API once (`DB_SYNCHRONIZE=true` creates them; without it, migrations do). Like the API, it needs a complete `.env`, including the `GITHUB_*` values.
 
 | Email | History | Use it to test |
 |---|---|---|
@@ -438,7 +464,7 @@ Password for all three: **`password123`**.
 | **Add a public endpoint** | As above, plus `@Public()` on the handler (or the controller) |
 | **Add a feature** | Copy `src/tasks/` to `src/<name>/` and rename. Import `<Name>Module` in `app.module.ts`. Export the service only if another feature needs it |
 | **Add an entity** | Create `<name>.entity.ts` and add it to that module's `TypeOrmModule.forFeature([...])`. That's what registers it (autoLoadEntities). Follow the *Entity rules* above |
-| **Change a column** | Change the entity. With `DB_SYNCHRONIZE=true` the dev DB follows on restart. Once real data exists, this needs a migration (not set up yet) |
+| **Change a column** | Change the entity (the dev DB follows on restart), then add a migration for production: [Migrations](#migrations) |
 | **Add an env var** | Add it to `Env` and `validateEnv` in `config/env.ts`, to `.env.example`, to `vitest.config.e2e.ts` if required, and to [Configuration](#configuration). Read it with `config.get('NAME', { infer: true })` on a `ConfigService<Env, true>` |
 | **Add a middleware** | Write a `NestMiddleware` class in `common/middleware/`, then `consumer.apply(...)` in `AppModule.configure`. Express 5 route syntax: `'{*splat}'` = every route |
 | **Answer 409 for a new unique rule** | Add a unique index on the entity. In the service, check first and throw `ConflictException('<message for the user>')`, and wrap the `save` so `isDuplicateKeyError(error)` (`common/database-errors.ts`) throws the same exception: that covers the race. Copy `DaysService.create`. Without the wrap, `QueryFailedFilter` still gives a 409, but with a generic message |
@@ -519,6 +545,10 @@ npm run start:prod      # node dist/main
 npm run db:up           # start MySQL in Docker, wait until healthy
 npm run db:logs         # follow MySQL logs
 npm run db:seed         # insert test accounts (see Seed data)
+npm run db:migrate      # apply pending migrations to the DB_* database
+npm run db:migration:generate -- src/database/migrations/<Name>  # new migration from entity changes
+npm run db:migration:check     # exit 1 if the entities need a migration
+npm run db:migration:revert    # undo the latest migration
 npm run db:down         # stop MySQL (data kept)
 npm run db:reset        # stop MySQL and delete its data
 npm run lint            # oxlint --type-aware src/ test/
@@ -533,14 +563,33 @@ Run `npm` commands from `server/`, not the repo root.
 
 ---
 
+## Deployment
+
+What gets deployed is a **Docker image of the API**, not the repository. The deploy host needs no source code, no `mobile/`, no Node and no build step: only Docker, `compose.prod.yml` and a `.env.production`.
+
+**The image** (`Dockerfile`, build context `server/`): a build stage compiles TypeScript and prunes dev dependencies; the runtime stage holds `dist/`, production `node_modules` and `package.json`, runs as the `node` user, and has a health check on `/api/health`. No `.env` goes in (`.dockerignore`): settings arrive as environment variables. It isn't bundled into a single file on purpose: Nest needs TypeScript's decorator metadata, which bundlers like esbuild don't emit.
+
+**Building it**: `.github/workflows/server.yml` tests every push and pull request touching `server/` (including the migrations, against a real MySQL) and, on `main`, pushes `ghcr.io/<owner>/submit-a-day-api:latest` and `:sha-<commit>`. By hand: `docker build -t submit-a-day-api server`.
+
+**Running it** on a host with Docker:
+
+1. Copy `compose.prod.yml` there, and `.env.production.example` as `.env.production`. Fill it in: a new `JWT_SECRET` and DB password, a production GitHub OAuth App, `CORS_ORIGINS`, `API_IMAGE`.
+2. If the image is private: `docker login ghcr.io` with a token that has `read:packages`.
+3. `docker compose -f compose.prod.yml --env-file .env.production up -d`. MySQL starts, the API waits until it's healthy, runs pending migrations, then listens on `127.0.0.1:API_PORT`.
+4. Put a TLS reverse proxy in front (shortest is Caddy: `api.your-domain { reverse_proxy 127.0.0.1:3000 }`). The mobile app's `EXPO_PUBLIC_API_URL` becomes `https://api.your-domain`.
+
+**Updating**: `docker compose -f compose.prod.yml --env-file .env.production pull`, then `up -d` again. New migrations run when the new container boots. Pin `API_IMAGE` to a `:sha-…` tag to roll back (a rollback doesn't undo migrations). Back up the `mysql-data` volume (e.g. a nightly `mysqldump`) before relying on it.
+
+Migrations on boot assume **one** API container. Before running several replicas, move `npm run db:migrate` into a separate release step.
+
 ## Not done yet
 
 Known gaps, roughly in the order they'll matter:
 
 | Gap | Impact |
 |---|---|
-| **API in Docker** | Only MySQL runs in a container. A Dockerfile + `api` service (with `depends_on: condition: service_healthy`, since the API gives up after ~6 s) comes with deployment |
-| **Migrations** | `DB_SYNCHRONIZE` is dev-only. Real data needs TypeORM migrations before the first deploy |
+| **Proxy-aware logging** | Behind a reverse proxy the request log shows the proxy's IP. Set Express `trust proxy` if real client IPs matter (e.g. for rate limiting) |
+| **Database backups** | `compose.prod.yml` keeps MySQL in a volume; nothing backs it up yet |
 | **Login rate limiting** | `/auth/login` and `/auth/register` can be brute-forced. Add `@nestjs/throttler` |
 | **Task management** | Create, list, reorder and delete (mobile: Edit habits dialog). No rename yet: delete and re-add instead |
 | **Timezones** | The client decides the date. The server accepts any valid date (future and backfilled). Storing the user's timezone would let it validate "today" |

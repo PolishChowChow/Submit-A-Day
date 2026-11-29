@@ -38,8 +38,11 @@ lerna-debug.log*
 !.vscode/launch.json
 !.vscode/extensions.json
 
-# dotenv environment variable files
+# dotenv environment variable files: real values never get committed, only the *.example templates
 .env
+.env.*
+!.env.example
+!.env.production.example
 .env.development.local
 .env.test.local
 .env.production.local

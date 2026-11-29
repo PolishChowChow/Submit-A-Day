@@ -1,0 +1,50 @@
+# Production: the API image + MySQL on one host. Not for local development (that's compose.yml).
+#
+# On the deploy host you need only this file and .env.production (from .env.production.example),
+# no source code:
+#   docker compose -f compose.prod.yml --env-file .env.production pull
+#   docker compose -f compose.prod.yml --env-file .env.production up -d
+#
+# The API listens on 127.0.0.1 only: put a TLS reverse proxy (Caddy, nginx, Traefik) in front and
+# send https://api.your-domain → http://127.0.0.1:${API_PORT}.
+name: submit-a-day-prod
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:?Set DB_NAME in .env.production}
+      MYSQL_USER: ${DB_USER:?Set DB_USER in .env.production}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env.production}
+      MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+      TZ: UTC
+    volumes:
+      - mysql-data:/var/lib/mysql
+    # No published port: only the api service reaches it, over the compose network.
+    healthcheck:
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  api:
+    image: ${API_IMAGE:?Set API_IMAGE in .env.production, e.g. ghcr.io/<owner>/submit-a-day-api:latest}
+    restart: unless-stopped
+    # Forwards SIGTERM to node, so `docker compose down` stops it right away.
+    init: true
+    env_file: .env.production
+    environment:
+      NODE_ENV: production
+      DB_HOST: mysql
+      DB_PORT: '3306'
+      DB_SYNCHRONIZE: 'false'
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${API_PORT:-3000}:3000'
+
+volumes:
+  mysql-data:

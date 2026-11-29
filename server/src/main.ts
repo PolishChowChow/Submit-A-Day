@@ -10,6 +10,8 @@ import type { Env } from './config/env.js';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   configureApp(app);
+  // On SIGTERM (docker stop, a redeploy) close the DB pool cleanly instead of being killed.
+  app.enableShutdownHooks();
 
   const port = app
     .get<ConfigService<Env, true>>(ConfigService)
