@@ -10,7 +10,6 @@ export default function AppLayout() {
     <Stack>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="days/[id]" options={{ title: 'Day', headerBackTitle: 'Back' }} />
-      <Stack.Screen name="habits" options={{ title: 'Habits', headerBackTitle: 'Back' }} />
     </Stack>
   );
 }

@@ -35,6 +35,37 @@ export function useCreateTask() {
   });
 }
 
+/**
+ * Saves a new checklist order (every task id). Optimistic: the list shows the new order at once
+ * and goes back to the old one if the server refuses.
+ */
+export function useReorderTasks() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: tasksApi.reorder,
+    onMutate: async (ids) => {
+      await queryClient.cancelQueries({ queryKey: taskKeys.lists() });
+      const previous = queryClient.getQueryData<Task[]>(taskKeys.lists());
+      if (previous) {
+        const byId = new Map(previous.map((task) => [task.id, task]));
+        queryClient.setQueryData<Task[]>(
+          taskKeys.lists(),
+          ids.flatMap((id) => byId.get(id) ?? [])
+        );
+      }
+      return { previous };
+    },
+    onError: (error, _ids, context) => {
+      if (context?.previous) queryClient.setQueryData(taskKeys.lists(), context.previous);
+      // 400: our list was stale (changed on another device), so fetch the real one. Not on
+      // network errors: a failing refetch would swap the list for an error screen.
+      if (error.status === 400)
+        return queryClient.invalidateQueries({ queryKey: taskKeys.lists() });
+    },
+    onSuccess: (tasks) => queryClient.setQueryData(taskKeys.lists(), tasks),
+  });
+}
+
 /** Removes a habit from the checklist. Submitted days are unaffected (they keep a copy). */
 export function useDeleteTask() {
   const queryClient = useQueryClient();

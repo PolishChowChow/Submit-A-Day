@@ -68,7 +68,11 @@ export function getStreak(dates: readonly string[], today: string): Streak {
   const submittedToday = submitted.has(today);
 
   let current = 0;
-  for (let day = submittedToday ? today : addDays(today, -1); submitted.has(day); day = addDays(day, -1)) {
+  for (
+    let day = submittedToday ? today : addDays(today, -1);
+    submitted.has(day);
+    day = addDays(day, -1)
+  ) {
     current += 1;
   }
 

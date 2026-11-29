@@ -452,4 +452,94 @@ describe('Submit-A-Day API (e2e)', () => {
       await http.delete(`/api/tasks/${mine.id}`).expect(401);
     });
   });
+
+  describe('reordering tasks', () => {
+    let token: string;
+    const auth = () => ({ Authorization: `Bearer ${token}` });
+    const titles = async () =>
+      (await http.get('/api/tasks').set(auth()).expect(200)).body.map(
+        (task: { title: string }) => task.title,
+      );
+    let ids: Record<string, string>;
+
+    beforeAll(async () => {
+      ({ token } = await register('order@example.com'));
+      ids = {};
+      for (const title of ['A', 'B', 'C']) {
+        const res = await http
+          .post('/api/tasks')
+          .set(auth())
+          .send({ title })
+          .expect(201);
+        ids[title] = res.body.id;
+      }
+    });
+
+    it('saves a new order: returned, listed, and used for the next day', async () => {
+      const res = await http
+        .put('/api/tasks/order')
+        .set(auth())
+        .send({ ids: [ids.C, ids.A, ids.B] })
+        .expect(200);
+      expect(res.body.map((t: { title: string }) => t.title)).toEqual([
+        'C',
+        'A',
+        'B',
+      ]);
+      expect(await titles()).toEqual(['C', 'A', 'B']);
+
+      const day = await http
+        .post('/api/days')
+        .set(auth())
+        .send({ date: '2026-10-01', completedTaskIds: [] })
+        .expect(201);
+      expect(day.body.tasks.map((t: { title: string }) => t.title)).toEqual([
+        'C',
+        'A',
+        'B',
+      ]);
+    });
+
+    it('adds new tasks at the end of the custom order', async () => {
+      const res = await http
+        .post('/api/tasks')
+        .set(auth())
+        .send({ title: 'D' })
+        .expect(201);
+      ids.D = res.body.id;
+      expect(await titles()).toEqual(['C', 'A', 'B', 'D']);
+    });
+
+    it('refuses an order that is not exactly your tasks, each once', async () => {
+      const other = await register('order-other@example.com');
+      const theirs = await http
+        .post('/api/tasks')
+        .set('Authorization', `Bearer ${other.token}`)
+        .send({ title: 'Theirs' })
+        .expect(201);
+
+      const bad = [
+        [ids.A, ids.B, ids.C], // missing D
+        [ids.A, ids.B, ids.C, ids.D, ids.A], // duplicate
+        [ids.A, ids.B, ids.C, theirs.body.id], // someone else's
+        [ids.A, ids.B, ids.C, 'not-a-uuid'],
+      ];
+      for (const order of bad) {
+        await http
+          .put('/api/tasks/order')
+          .set(auth())
+          .send({ ids: order })
+          .expect(400);
+      }
+      await http.put('/api/tasks/order').set(auth()).send({}).expect(400);
+      expect(await titles()).toEqual(['C', 'A', 'B', 'D']);
+    });
+
+    it('requires a token', async () => {
+      await http
+        .put('/api/tasks/order')
+        .send({ ids: [ids.A] })
+        .expect(401);
+    });
+  });
 });

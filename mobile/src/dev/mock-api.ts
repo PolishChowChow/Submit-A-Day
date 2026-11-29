@@ -105,6 +105,15 @@ export const mockTasksApi = {
     tasks.push(task);
     return wait(task);
   },
+  reorder: async (ids: string[]): Promise<Task[]> => {
+    const byId = new Map(tasks.map((task) => [task.id, task]));
+    if (ids.length !== tasks.length || ids.some((id) => !byId.has(id))) {
+      await wait(null);
+      throw new ApiError('The new order must list each of your tasks exactly once.', 400);
+    }
+    tasks.splice(0, tasks.length, ...ids.map((id) => byId.get(id)!));
+    return wait([...tasks]);
+  },
   remove: async (id: string): Promise<void> => {
     const index = tasks.findIndex((task) => task.id === id);
     await wait(null);

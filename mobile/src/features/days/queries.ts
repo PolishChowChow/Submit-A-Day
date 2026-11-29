@@ -58,7 +58,11 @@ export function useDaySubmission(date: string) {
 export function useStreak(today: string) {
   return useQuery({
     ...dayQueries.list(),
-    select: (days) => getStreak(days.map((day) => day.date), today),
+    select: (days) =>
+      getStreak(
+        days.map((day) => day.date),
+        today
+      ),
   });
 }
 

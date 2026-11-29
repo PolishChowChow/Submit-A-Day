@@ -11,6 +11,7 @@ const TASK: Task = {
   id: '22222222-2222-4222-8222-222222222222',
   userId: USER_ID,
   title: 'Read',
+  position: 0,
   createdAt: new Date('2026-11-01T00:00:00Z'),
 };
 

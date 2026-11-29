@@ -1,9 +1,21 @@
 import { Link } from 'expo-router';
-import { PartyPopper } from 'lucide-react-native';
-import { Button, Card, H2, H4, Paragraph, Separator, Spinner, useTheme, YStack } from 'tamagui';
+import { PartyPopper, Plus } from 'lucide-react-native';
+import { useState } from 'react';
+import {
+  Button,
+  Card,
+  H2,
+  H4,
+  Paragraph,
+  Separator,
+  Spinner,
+  useTheme,
+  XStack,
+  YStack,
+} from 'tamagui';
 
 import { ErrorState, ProgressBar, Screen } from '@/components/ui';
-import { useTasks } from '@/features/tasks';
+import { AddHabitDialog, EditHabitsDialog, useTasks } from '@/features/tasks';
 
 import { StreakCard } from '../components/streak-card';
 import { SubmitDayForm } from '../components/submit-day-form';
@@ -99,6 +111,53 @@ function AlreadyDone({ day }: { day: Day }) {
           View details
         </Button>
       </Link>
+
+      <PlanTomorrow />
+    </YStack>
+  );
+}
+
+/**
+ * Today is submitted (its checklist is fixed), but habits can still be added, as many as you
+ * like, without leaving the screen. They show up from tomorrow's checklist on.
+ */
+function PlanTomorrow() {
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+
+  return (
+    <YStack gap="2">
+      <XStack justifyContent="space-between" alignItems="center">
+        <Button
+          size="sm"
+          variant="outlined"
+          icon={<Plus size={16} />}
+          onPress={() => setAdding(true)}
+          aria-label="Add habit"
+        >
+          Add habit
+        </Button>
+        <Button
+          size="sm"
+          variant="outlined"
+          onPress={() => setEditing(true)}
+          aria-label="Edit habits"
+        >
+          Edit habits
+        </Button>
+      </XStack>
+      {added ? (
+        <Paragraph size="2" color="placeholder-color" role="status">
+          Added &quot;{added}&quot;. It&apos;s on your checklist from tomorrow.
+        </Paragraph>
+      ) : null}
+      <AddHabitDialog
+        open={adding}
+        onClose={() => setAdding(false)}
+        onAdded={(task) => setAdded(task.title)}
+      />
+      <EditHabitsDialog open={editing} onClose={() => setEditing(false)} />
     </YStack>
   );
 }

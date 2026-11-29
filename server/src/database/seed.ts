@@ -165,6 +165,7 @@ async function seed() {
             manager.create(Task, {
               userId: user.id,
               title,
+              position: i,
               createdAt: new Date(tasksCreatedAt.getTime() + i * 1000),
             }),
           ),
