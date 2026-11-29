@@ -23,7 +23,9 @@ describe('getStreak', () => {
   });
 
   it('crosses month boundaries (Feb 28 → Mar 1 in a non-leap year)', () => {
-    expect(getStreak(['2026-02-27', '2026-02-28', '2026-03-01', '2026-03-02'], TODAY).current).toBe(4);
+    expect(getStreak(['2026-02-27', '2026-02-28', '2026-03-01', '2026-03-02'], TODAY).current).toBe(
+      4
+    );
   });
 
   it('remembers the longest run separately from the current one', () => {

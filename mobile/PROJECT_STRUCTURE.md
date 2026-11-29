@@ -9,6 +9,7 @@ Expo SDK 58 / React Native app for iOS, Android and Web.
 | Server state | TanStack Query v5 + Axios |
 | Forms | React Hook Form |
 | Device storage | `expo-secure-store` (native) / `localStorage` (web) |
+| GitHub sign-in | `expo-auth-session` (authorization code + PKCE); the server holds the secret |
 
 > Keep this file updated whenever folders, conventions, or core dependencies change.
 
@@ -44,6 +45,7 @@ mobile/
     ├── app/                          # ROUTES ONLY (thin files that render feature screens)
     │   ├── _layout.tsx               # Providers + splash + auth guard (Stack.Protected)
     │   ├── +not-found.tsx            # 404
+    │   ├── oauth/github.tsx          # GitHub's OAuth redirect target (both auth states; web popup closes here)
     │   ├── (auth)/                   # 🔓 Signed-out only
     │   │   ├── _layout.tsx           #    Stack, no header, initial route sign-in
     │   │   ├── sign-in.tsx           #    /sign-in
@@ -51,49 +53,53 @@ mobile/
     │   └── (app)/                    # 🔒 Signed-in only
     │       ├── _layout.tsx           #    Stack: tabs + pushed screens
     │       ├── (tabs)/
-    │       │   ├── _layout.tsx       #    Bottom tabs (Days, Settings)
-    │       │   ├── index.tsx         #    /          Days tab: all day submissions
+    │       │   ├── _layout.tsx       #    Bottom tabs (Today, History, Settings)
+    │       │   ├── index.tsx         #    /          Today tab (main screen): checklist + "Submit a Day"
+    │       │   ├── days.tsx          #    /days      History tab: all day submissions
     │       │   └── settings.tsx      #    /settings  Theme picker, sign out
     │       └── days/
-    │           ├── new.tsx           #    /days/new  Submit today (modal checklist)
     │           └── [id].tsx          #    /days/:id  One submission: tasks done / not done
     │
     ├── features/                     # One folder per feature; everything it needs lives inside
     │   ├── auth/
     │   │   ├── index.ts              # Public API: import only from '@/features/auth'
     │   │   ├── auth-provider.tsx     # Session context: status, token, signIn, signOut
-    │   │   ├── api.ts                # Endpoint calls (POST /api/auth/login, /api/auth/register, GET /api/auth/me)
-    │   │   ├── queries.ts            # authKeys, useCurrentUser, useSignIn, useSignUp
-    │   │   ├── types.ts              # User, SignInInput, SignUpInput, AuthResponse
+    │   │   ├── api.ts                # /api/auth/login, /register, /me, /github, /github/link, DELETE /github
+    │   │   ├── queries.ts            # authKeys, useCurrentUser, useSignIn, useSignUp, useGitHubSignIn, useLinkGitHub, useUnlinkGitHub
+    │   │   ├── github.ts             # GitHub OAuth (expo-auth-session + PKCE): useGitHubAuthorization, useGitHubFlow
+    │   │   ├── types.ts              # User (+ hasPassword, github), SignInInput, SignUpInput, AuthResponse, GitHubAuthInput
     │   │   ├── validation.ts         # react-hook-form rules
-    │   │   ├── components/           # sign-in-form, sign-up-form
+    │   │   ├── components/           # sign-in-form, sign-up-form, github-sign-in-button
     │   │   └── screens/              # sign-in-screen, sign-up-screen
     │   ├── days/
     │   │   ├── index.ts
     │   │   ├── api.ts                # GET /api/days, GET /api/days/:id, POST /api/days
-    │   │   ├── queries.ts            # ⭐ Reference TanStack Query implementation (+ useTodaySubmission)
+    │   │   ├── queries.ts            # ⭐ Reference TanStack Query implementation (+ useDaySubmission)
     │   │   ├── types.ts              # Day, DayTask, CreateDayInput
-    │   │   ├── utils.ts              # todayIsoDate, formatDayDate, getDayProgress
-    │   │   ├── components/           # day-list-item, task-row, submit-day-form
-    │   │   └── screens/              # days-screen, new-day-screen, day-detail-screen
+    │   │   ├── utils.ts              # todayIsoDate, isSameDay, formatDayDate, getDayProgress
+    │   │   ├── hooks/                # use-today: current date, flips at midnight / on app resume
+    │   │   ├── components/           # day-list-item, task-row, submit-day-form (the checklist)
+    │   │   └── screens/              # today-screen, days-screen, day-detail-screen
     │   ├── tasks/                    # Recurring tasks (the checklist each day is built from)
     │   │   ├── index.ts
-    │   │   ├── api.ts                # GET /api/tasks
-    │   │   ├── queries.ts            # taskKeys, useTasks
-    │   │   └── types.ts              # Task
+    │   │   ├── api.ts                # GET / POST /api/tasks, PUT /api/tasks/order, DELETE /api/tasks/:id
+    │   │   ├── queries.ts            # taskKeys, useTasks, useCreateTask, useReorderTasks (optimistic), useDeleteTask
+    │   │   ├── components/           # habit-form (shared add form; unsaved text kept as a draft in storage),
+    │   │   │                         #   add-habit-dialog, edit-habits-dialog (reorder ↑/↓, delete with confirm; "Add habit" swaps to add-habit-dialog and back)
+    │   │   └── types.ts              # Task, CreateTaskInput
     │   └── settings/
     │       ├── index.ts
     │       ├── components/           # theme-picker
     │       └── screens/              # settings-screen
     │
     ├── components/                   # Shared, feature-agnostic UI
-    │   ├── ui/                       # Screen (layout/safe-area/keyboard), QueryState (loading/error/empty)
+    │   ├── ui/                       # Screen (layout/safe-area/keyboard), QueryState (loading/error/empty), Dialog (modal card)
     │   └── form/                     # TextField (Tamagui Input + RHF Controller), FormError
     │
     ├── lib/                          # Framework-level plumbing, no UI
     │   ├── api/                      # Axios client, auth header, 401 handling, ApiError
     │   ├── query/                    # QueryClient defaults, app-focus refetch, conventions doc
-    │   └── storage.ts                # SecureStore / localStorage wrapper + StorageKeys
+    │   └── storage.ts                # SecureStore / localStorage wrapper + StorageKeys (token, theme, habit draft)
     │
     ├── theme/                        # Automatic light/dark system
     │   ├── theme-provider.tsx        # AppThemeProvider, useAppTheme, useColorScheme
@@ -130,12 +136,13 @@ Task (recurring)            Day (one submission per calendar date)
 - **Task** is something the user repeats every day ("Read 20 pages").
 - **Day** records, for one date, every recurring task and whether it was completed. Progress = `completed / total` (`getDayProgress`).
 - Submitting sends only `completedTaskIds`. The server fills in the rest as not completed and snapshots the titles.
-- At most one submission per date. The Days tab hides "Submit today" once today exists.
+- At most one submission per date (same year, month and day: `isSameDay`).
+- The **Today** screen (`/`) shows the checklist and a **Submit a Day** button until today is submitted, then **Already done** with the result. If the server answers 409 (submitted from another device), the list is refetched and the screen switches to Already done.
 
 ## Temporary mock mode
 
-`EXPO_PUBLIC_USE_MOCKS=true` (the current default in `.env`) swaps every feature's `api.ts` for an in-memory fake, so the full app works without a backend:
-- Any email and password signs in, or press **Skip sign-in (mock mode)**. Then switch between the **Days** and **Settings** tabs.
+`EXPO_PUBLIC_USE_MOCKS=true` (the default in `.env.template`) swaps every feature's `api.ts` for an in-memory fake, so the full app works without a backend:
+- Any email and password signs in, or press **Skip sign-in (mock mode)**. You land on **Today**. Switch between the **Today**, **History** and **Settings** tabs.
 - 5 tasks and 7 days of history are seeded. Today is open so you can submit it.
 
 Every temporary spot is marked `TEMP` (`grep -rn TEMP src`). The removal steps are in `src/dev/README.md`.
@@ -157,7 +164,7 @@ Navigation is **file-based**: every file in `src/app/` is a screen, and its path
 | `[param].tsx` | Dynamic segment, read with `useLocalSearchParams` | `days/[id].tsx` → `/days/42` |
 | `+not-found.tsx` | Any URL that doesn't match | |
 
-A static file beats a dynamic one, so `/days/new` opens `new.tsx`, not `[id].tsx` with `id = "new"`.
+A static file beats a dynamic one: a `days/new.tsx` would win over `days/[id].tsx` for `/days/new`. `(tabs)/days.tsx` (`/days`) and `days/[id].tsx` (`/days/:id`) don't clash, because they are different paths.
 
 ### Navigator tree
 
@@ -168,9 +175,9 @@ Root Stack                      src/app/_layout.tsx        (providers, splash, a
 │   └── sign-up                 /sign-up
 ├── (app)   Stack               🔒 only when signed IN
 │   ├── (tabs)  Tabs            bottom tab bar, header per tab
-│   │   ├── index               /          "Days" tab
+│   │   ├── index               /          "Today" tab (main screen after sign-in)
+│   │   ├── days                /days      "History" tab
 │   │   └── settings            /settings  "Settings" tab
-│   ├── days/new                /days/new  modal, slides up over the tabs
 │   └── days/[id]               /days/:id  pushed with a back button
 └── +not-found
 ```
@@ -183,10 +190,11 @@ Screens inside `(app)` but outside `(tabs)` (like `days/[id]`) are pushed **over
 |---|---|---|---|---|
 | `/sign-in` | `(auth)/sign-in.tsx` | `SignInScreen` | Signed out | Full screen, no header |
 | `/sign-up` | `(auth)/sign-up.tsx` | `SignUpScreen` | Signed out | Full screen, no header |
-| `/` | `(app)/(tabs)/index.tsx` | `DaysScreen` | Signed in | Tab "Days" |
+| `/` | `(app)/(tabs)/index.tsx` | `TodayScreen` | Signed in | Tab "Today" (landing screen) |
+| `/days` | `(app)/(tabs)/days.tsx` | `DaysScreen` | Signed in | Tab "History" |
 | `/settings` | `(app)/(tabs)/settings.tsx` | `SettingsScreen` | Signed in | Tab "Settings" |
-| `/days/new` | `(app)/days/new.tsx` | `NewDayScreen` | Signed in | Modal |
 | `/days/:id` | `(app)/days/[id].tsx` | `DayDetailScreen` | Signed in | Pushed (title = the date) |
+| `/oauth/github` | `oauth/github.tsx` | Spinner, then goes back | Everyone | GitHub's redirect target; not navigated to by the app |
 | anything else | `+not-found.tsx` | 404 | Everyone | |
 
 In development, open **`/_sitemap`** (web) to see every route Expo Router knows about.
@@ -200,11 +208,11 @@ import { Link, router, useLocalSearchParams } from 'expo-router';
 
 // Declarative: preferred for anything tappable
 <Link href="/settings">Settings</Link>
-<Link href="/days/new" asChild><Button>Submit today</Button></Link>      // asChild = the Button becomes the link
+<Link href="/days" asChild><Button>History</Button></Link>      // asChild = the Button becomes the link
 <Link href={{ pathname: '/days/[id]', params: { id: day.id } }} asChild>…</Link>
 
 // Imperative: after an action (e.g. a successful submit)
-router.push('/days/new');   // add to history
+router.push('/days');       // add to history
 router.replace('/');        // swap the current screen (no back)
 router.back();              // close modal / go back
 
@@ -231,7 +239,7 @@ Screens receive plain props (`id`), not router objects, so they stay reusable an
 ### Headers and titles
 
 - **Static** title or presentation: set it in the parent `_layout.tsx`:
-  `<Stack.Screen name="days/new" options={{ title: 'Submit today', presentation: 'modal' }} />`
+  `<Stack.Screen name="days/[id]" options={{ title: 'Day', headerBackTitle: 'Back' }} />` (add `presentation: 'modal'` to slide a screen up instead)
 - **Dynamic** title (depends on data): set it from inside the screen:
   `<Stack.Screen options={{ title: formatDayDate(day.date) }} />` (see `day-detail-screen.tsx`).
 - Tabs: title and icon live in `(tabs)/_layout.tsx` (`tabBarIcon` uses `lucide-react-native`).
@@ -282,6 +290,27 @@ The same URL can't exist in both groups (e.g. an `index.tsx` in `(auth)` **and**
 Guards are client-side only. The backend must still authorize every request.
 
 Where to put a new screen: see *Routing → Recipes* above.
+
+### GitHub sign-in
+
+**Continue with GitHub** (Sign in, Sign up) and **Settings → GitHub** (connect / disconnect) use `features/auth/github.ts`:
+
+1. `useGitHubAuthorization()` wraps `useAuthRequest` from `expo-auth-session`: authorization code + **PKCE**, scopes `read:user user:email`, redirect `makeRedirectUri({ path: 'oauth/github' })`.
+   - development build: `mobile://oauth/github`
+   - web: `<origin>/oauth/github`
+   - expo-auth-session generates and checks `state` itself; a mismatch comes back as an error result.
+2. `useGitHubFlow(mutation)` starts the prompt **synchronously from the tap**: on web, a popup opened later is blocked. If GitHub returns a code, it runs the mutation with `{ code, redirectUri, codeVerifier }`.
+   - `useGitHubSignIn` → `POST /api/auth/github` → `signIn(token)`, as with a password.
+   - `useLinkGitHub` → `POST /api/auth/github/link` → updates the cached `me`.
+   - Closing the browser, or **Cancel** on GitHub (`access_denied`), is not an error.
+3. The **server** exchanges the code with the client secret. The app never holds a GitHub token or secret: only the public client ID (`EXPO_PUBLIC_GITHUB_CLIENT_ID`).
+4. `src/app/oauth/github.tsx` is the redirect target. On web it calls `WebBrowser.maybeCompleteAuthSession()`, which hands the URL to the opener and closes the popup. On Android the deep link also lands here, and the screen just goes back. It sits outside both guards, because the redirect arrives signed out (sign in) or signed in (connect).
+
+Rules from the server you'll see in the UI:
+- An email that already has a password account gets 409 "Sign in with your password, then connect GitHub in Settings". The server never links by email.
+- An account created with GitHub has `hasPassword: false`, so Settings shows no **Disconnect**.
+
+Setup (registering the GitHub app, callback URLs, server env): [server/PROJECT_STRUCTURE.md → GitHub sign-in](../server/PROJECT_STRUCTURE.md#github-sign-in). **Expo Go can't do OAuth**: test on web or in a development build (`npx expo run:android` / `run:ios`). With `EXPO_PUBLIC_GITHUB_CLIENT_ID` unset, **Continue with GitHub** is still shown but disabled, with a hint (development builds name the variable to set), and Settings hides **Connect GitHub**. In mock mode the GitHub calls are faked, but the button still opens real GitHub, so it needs the client ID.
 
 ---
 
@@ -360,23 +389,33 @@ Need the scheme in code? `useColorScheme()` from `@/theme` (not from `react-nati
 |---|---|---|
 | `EXPO_PUBLIC_API_URL` | `src/constants/config.ts` | Yes: the app throws on startup if it's missing |
 | `EXPO_PUBLIC_USE_MOCKS` | `src/dev/flags.ts` | TEMP. `true` = fake backend |
+| `EXPO_PUBLIC_GITHUB_CLIENT_ID` | `src/constants/config.ts` | No. Public GitHub client ID; unset = **Continue with GitHub** shown disabled with a hint |
 
 `cp .env.template .env` and set the real URL. `EXPO_PUBLIC_*` values are bundled into the app, so never put secrets in them.
 
-### Backend contract (assumed, adjust in each feature's `api.ts` / `types.ts`)
+### Backend contract
 
-The `/api` prefix is added once in `src/lib/api/client.ts` (`API_PREFIX`). Feature `api.ts` files use paths without it (`'/days'`), and `EXPO_PUBLIC_API_URL` is the bare server origin (`http://localhost:3000`).
-| Method | Path | Body → Response |
+The backend is the NestJS API in [`../server`](../server). Its endpoints, request and response shapes, and status codes are listed in **[server/PROJECT_STRUCTURE.md → Endpoints](../server/PROJECT_STRUCTURE.md#endpoints)**. That table is the source of truth, so it isn't repeated here.
+
+- The `/api` prefix is added once in `src/lib/api/client.ts` (`API_PREFIX`). Feature `api.ts` files use paths without it (`'/days'`), and `EXPO_PUBLIC_API_URL` is the bare server origin (`http://localhost:3000`).
+- `features/*/types.ts` mirror the server's response shapes field for field. **Change both sides together**, along with that table.
+- The server answers errors with `{ statusCode, message: string | string[], error }`. For 4xx, `toApiError` shows `message` (or its first item) to the user; for 5xx it shows its own generic text.
+- The server returns 401 only for a missing, expired or invalid session, which is why any 401 signs the user out here.
+- To use the real server: set `EXPO_PUBLIC_USE_MOCKS=false`, and set `EXPO_PUBLIC_API_URL` to an address the device can reach. See [server/PROJECT_STRUCTURE.md → Reaching the API from the app](../server/PROJECT_STRUCTURE.md#reaching-the-api-from-the-app): the Android emulator needs `10.0.2.2`, and a phone needs your PC's LAN IP. Restart `npx expo start` after changing `.env`.
+
+### Running against the real server
+
+In `server/`: `npm run db:up`, `npm run start:dev`, then `npm run db:seed`. Sign in with one of the seeded accounts:
+
+| Email | History | Use it to test |
 |---|---|---|
-| POST | `/api/auth/login` | `{ email, password }` → `{ token, user }` |
-| POST | `/api/auth/register` | `{ name, email, password }` → `{ token, user }` |
-| GET | `/api/auth/me` | → `User` |
-| GET | `/api/tasks` | → `Task[]` |
-| GET | `/api/days` | → `Day[]` (newest first) |
-| GET | `/api/days/:id` | → `Day` |
-| POST | `/api/days` | `{ date: 'YYYY-MM-DD', completedTaskIds: string[], note? }` → `Day` (409 if date exists) |
+| `demo@example.com` | 5 tasks, the last 7 days submitted, today open | Same data as the app's mock mode: Today checklist, a 7-day streak, History, day detail |
+| `streak@example.com` | 5 tasks, 51 days over ~2 months with gaps | Calendar and streaks: current **10**, best **22**, every completion level from 0/5 to 5/5 |
+| `new@example.com` | 3 tasks, no submissions | First submission, 0-day streak, empty History |
 
-Error responses may include `{ message: string | string[] }`. It's shown to the user.
+Password for all three: **`password123`**.
+
+Re-run `npm run db:seed` to reset them (for example, to re-open today after submitting it). The **Skip sign-in** button only exists in mock mode: its fake token gets a 401 from the real server. Details: [server/PROJECT_STRUCTURE.md → Seed data](../server/PROJECT_STRUCTURE.md#seed-data-test-accounts).
 
 ### app.json highlights
 - Plugins: `expo-router`, `expo-splash-screen`, `expo-secure-store`
@@ -410,4 +449,5 @@ npx expo-doctor         # diagnose dependency/config issues
 | Data | `@tanstack/react-query`, `axios` |
 | Forms | `react-hook-form` |
 | Storage | `expo-secure-store` |
+| OAuth (GitHub) | `expo-auth-session` + its peer `expo-crypto`, `expo-web-browser` |
 | Animation | `react-native-reanimated`, `react-native-worklets`, `react-native-gesture-handler` |

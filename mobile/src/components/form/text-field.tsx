@@ -36,10 +36,12 @@ export function TextField<TValues extends FieldValues>({
             onChangeText={field.onChange}
             onBlur={field.onBlur}
             aria-invalid={!!fieldState.error}
+            // <Label htmlFor> only links them on web; this names the input for native screen readers.
+            aria-label={label}
             {...inputProps}
           />
           {fieldState.error?.message ? (
-            <Paragraph size="2" color="red-500">
+            <Paragraph size="2" color="danger">
               {fieldState.error.message}
             </Paragraph>
           ) : null}
