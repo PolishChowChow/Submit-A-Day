@@ -133,6 +133,7 @@ Every route needs `Authorization: Bearer <token>` unless marked 🔓.
 | DELETE | `/api/auth/github` | → `200 User` | 400 GitHub is the only sign-in method · 401 |
 | GET | `/api/tasks` | → `Task[]` (creation order) | 401 |
 | POST | `/api/tasks` | `{ title }` → `201 Task` | 400 invalid or more than 50 tasks, 401 |
+| DELETE | `/api/tasks/:id` | → `204` (submitted days keep their copy of the task) | 400 id isn't a UUID, 401, 404 not yours / not found |
 | GET | `/api/days` | → `Day[]` (newest first) | 401 |
 | GET | `/api/days/:id` | → `Day` | 400 id isn't a UUID, 401, 404 not yours / not found |
 | POST | `/api/days` | `{ date: 'YYYY-MM-DD', completedTaskIds: string[], note? }` → `201 Day` | 400 invalid / foreign task id, 401, 409 date already submitted |
@@ -146,7 +147,7 @@ Day     = { id: string; date: 'YYYY-MM-DD'; tasks: DayTask[]; note?: string; cre
 DayTask = { taskId: string; title: string; completed: boolean }
 ```
 
-`note` is left out (not `null`) when empty, matching `note?: string` on the client. `POST /api/tasks` has no screen in the mobile app yet.
+`note` is left out (not `null`) when empty, matching `note?: string` on the client. The mobile app's Habits screen (`/habits`) creates and deletes tasks.
 
 **If you change a shape, change `mobile/src/features/<feature>/types.ts` in the same change.**
 
@@ -540,7 +541,7 @@ Known gaps, roughly in the order they'll matter:
 | **API in Docker** | Only MySQL runs in a container. A Dockerfile + `api` service (with `depends_on: condition: service_healthy`, since the API gives up after ~6 s) comes with deployment |
 | **Migrations** | `DB_SYNCHRONIZE` is dev-only. Real data needs TypeORM migrations before the first deploy |
 | **Login rate limiting** | `/auth/login` and `/auth/register` can be brute-forced. Add `@nestjs/throttler` |
-| **Task management** | Only create + list. No rename/delete, and the app has no screen to create tasks, so a new account starts with an empty checklist |
+| **Task management** | Create, list and delete (mobile: Habits screen). No rename or reorder yet: delete and re-add instead |
 | **Timezones** | The client decides the date. The server accepts any valid date (future and backfilled). Storing the user's timezone would let it validate "today" |
 | **Pagination** | `GET /api/days` returns every day. The app's streak and calendar read the full list, so paging needs client changes too |
 | **Sessions** | No refresh tokens and no revocation. Sign-out only forgets the token on the device |

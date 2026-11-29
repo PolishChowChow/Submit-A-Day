@@ -29,7 +29,11 @@ function day(date: string, done: string[]): Day {
     id: `d-${date}`,
     date,
     createdAt: `${date}T20:00:00.000Z`,
-    tasks: TASKS.map((t) => ({ taskId: t.id, title: t.title, completed: done.includes(t.id) })),
+    tasks: TASKS.map((t) => ({
+      taskId: t.id,
+      title: t.title,
+      completed: done.includes(t.id),
+    })),
   };
 }
 
@@ -67,7 +71,10 @@ describe('TodayScreen when the server is down', () => {
     expect(await screen.findByText(ERROR_MESSAGES.network)).toBeOnTheScreen();
     expect(screen.getByText('Try again')).toBeOnTheScreen();
     expect(screen.getByLabelText('Drink water')).toBeChecked();
-    expect(createDay.mock.calls[0]?.[0]).toEqual({ date: todayIsoDate(), completedTaskIds: ['t1'] });
+    expect(createDay.mock.calls[0]?.[0]).toEqual({
+      date: todayIsoDate(),
+      completedTaskIds: ['t1'],
+    });
   });
 });
 
@@ -81,5 +88,25 @@ describe('TodayScreen', () => {
     expect(await screen.findByText('Already done')).toBeOnTheScreen();
     expect(screen.getByText('2-day streak')).toBeOnTheScreen();
     expect(screen.queryByText('Submit a Day')).not.toBeOnTheScreen();
+  });
+
+  it('with no habits yet, points to the Habits screen instead of offering an empty submit', async () => {
+    listDays.mockResolvedValue([]);
+    listTasks.mockResolvedValue([]);
+
+    await renderWithProviders(<TodayScreen />);
+
+    expect(await screen.findByText(/No habits yet/)).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: 'Add habits' })).toBeOnTheScreen();
+    expect(screen.queryByText('Submit a Day')).not.toBeOnTheScreen();
+  });
+
+  it('with habits, links to editing them', async () => {
+    listDays.mockResolvedValue([]);
+
+    await renderWithProviders(<TodayScreen />);
+
+    expect(await screen.findByText('Submit a Day')).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: 'Edit habits' })).toBeOnTheScreen();
   });
 });

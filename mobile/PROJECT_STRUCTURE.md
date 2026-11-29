@@ -82,9 +82,11 @@ mobile/
     │   │   └── screens/              # today-screen, days-screen, day-detail-screen
     │   ├── tasks/                    # Recurring tasks (the checklist each day is built from)
     │   │   ├── index.ts
-    │   │   ├── api.ts                # GET /api/tasks
-    │   │   ├── queries.ts            # taskKeys, useTasks
-    │   │   └── types.ts              # Task
+    │   │   ├── api.ts                # GET / POST /api/tasks, DELETE /api/tasks/:id
+    │   │   ├── queries.ts            # taskKeys, useTasks, useCreateTask, useDeleteTask
+    │   │   ├── components/           # add-habit-dialog: modal; unsaved text kept as a draft in storage
+    │   │   ├── screens/              # habits-screen: "Add habit" (opens the dialog) and delete
+    │   │   └── types.ts              # Task, CreateTaskInput
     │   └── settings/
     │       ├── index.ts
     │       ├── components/           # theme-picker
@@ -97,7 +99,7 @@ mobile/
     ├── lib/                          # Framework-level plumbing, no UI
     │   ├── api/                      # Axios client, auth header, 401 handling, ApiError
     │   ├── query/                    # QueryClient defaults, app-focus refetch, conventions doc
-    │   └── storage.ts                # SecureStore / localStorage wrapper + StorageKeys
+    │   └── storage.ts                # SecureStore / localStorage wrapper + StorageKeys (token, theme, habit draft)
     │
     ├── theme/                        # Automatic light/dark system
     │   ├── theme-provider.tsx        # AppThemeProvider, useAppTheme, useColorScheme
@@ -192,6 +194,7 @@ Screens inside `(app)` but outside `(tabs)` (like `days/[id]`) are pushed **over
 | `/days` | `(app)/(tabs)/days.tsx` | `DaysScreen` | Signed in | Tab "History" |
 | `/settings` | `(app)/(tabs)/settings.tsx` | `SettingsScreen` | Signed in | Tab "Settings" |
 | `/days/:id` | `(app)/days/[id].tsx` | `DayDetailScreen` | Signed in | Pushed (title = the date) |
+| `/habits` | `(app)/habits.tsx` | `HabitsScreen` | Signed in | Pushed (title "Habits"); opened from Today ("Add habits" when the checklist is empty, "Edit habits" otherwise) |
 | `/oauth/github` | `oauth/github.tsx` | Spinner, then goes back | Everyone | GitHub's redirect target; not navigated to by the app |
 | anything else | `+not-found.tsx` | 404 | Everyone | |
 

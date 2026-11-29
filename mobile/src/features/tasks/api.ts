@@ -1,11 +1,16 @@
 import { mockTasksApi, USE_MOCKS } from '@/dev';
 import { api } from '@/lib/api';
 
-import type { Task } from './types';
+import type { CreateTaskInput, Task } from './types';
 
-// Endpoint paths are assumptions: change them to match the Submit-A-Day backend.
+// Endpoints: server/PROJECT_STRUCTURE.md → Endpoints.
 const httpTasksApi = {
   list: async () => (await api.get<Task[]>('/tasks')).data,
+  create: async (input: CreateTaskInput) => (await api.post<Task>('/tasks', input)).data,
+  /** Past days keep their copy of the task; only the checklist changes. */
+  remove: async (id: string) => {
+    await api.delete(`/tasks/${id}`);
+  },
 };
 
 // TEMP: mock mode until the backend exists (see src/dev/README.md).

@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -28,5 +32,15 @@ export class TasksService {
       );
     }
     return this.tasks.save(this.tasks.create({ userId, title }));
+  }
+
+  /**
+   * Removes the task from the checklist. Days already submitted keep it: their day_tasks rows
+   * hold a copy of the title and no foreign key to tasks.
+   */
+  async remove(userId: string, id: string) {
+    // Scoped to the owner: someone else's task is a 404, like one that doesn't exist.
+    const { affected } = await this.tasks.delete({ id, userId });
+    if (!affected) throw new NotFoundException('Task not found.');
   }
 }

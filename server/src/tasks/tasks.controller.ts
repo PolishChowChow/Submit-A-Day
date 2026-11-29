@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
 
 import {
   CurrentUser,
@@ -17,9 +26,19 @@ export class TasksController {
     return (await this.tasks.list(user.id)).map(toTaskResponse);
   }
 
-  /** Not called by the mobile app yet (it has no "add task" screen); here so tasks can exist. */
+  /** Habits screen: "Add". */
   @Post()
   async create(@CurrentUser() user: AuthUser, @Body() body: CreateTaskDto) {
     return toTaskResponse(await this.tasks.create(user.id, body.title));
+  }
+
+  /** Habits screen: "Delete". Past days keep their copy of the task. */
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.tasks.remove(user.id, id);
   }
 }

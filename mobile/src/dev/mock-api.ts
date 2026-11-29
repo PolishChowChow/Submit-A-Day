@@ -11,7 +11,7 @@ import type {
   User,
 } from '@/features/auth/types';
 import type { CreateDayInput, Day } from '@/features/days/types';
-import type { Task } from '@/features/tasks/types';
+import type { CreateTaskInput, Task } from '@/features/tasks/types';
 import { ApiError } from '@/lib/api/errors';
 
 export const MOCK_TOKEN = 'mock-token';
@@ -100,6 +100,17 @@ export const mockAuthApi = {
 
 export const mockTasksApi = {
   list: (): Promise<Task[]> => wait([...tasks]),
+  create: (input: CreateTaskInput): Promise<Task> => {
+    const task = { id: `t-${Date.now()}`, title: input.title.trim() };
+    tasks.push(task);
+    return wait(task);
+  },
+  remove: async (id: string): Promise<void> => {
+    const index = tasks.findIndex((task) => task.id === id);
+    await wait(null);
+    if (index === -1) throw new ApiError('Task not found.', 404);
+    tasks.splice(index, 1);
+  },
 };
 
 export const mockDaysApi = {

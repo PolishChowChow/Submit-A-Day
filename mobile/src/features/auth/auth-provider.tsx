@@ -56,6 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signedOut');
     queryClient.clear();
     await storage.remove(StorageKeys.authToken).catch(() => {});
+    // The next person to sign in on this device shouldn't see this user's unsaved habit.
+    await storage.remove(StorageKeys.habitDraft).catch(() => {});
   }, [queryClient]);
 
   // Any 401 from the API (expired / revoked token) signs the user out.

@@ -389,4 +389,67 @@ describe('Submit-A-Day API (e2e)', () => {
       await http.get('/api/days/not-a-uuid').set(auth()).expect(400);
     });
   });
+
+  describe('managing tasks (habits)', () => {
+    let token: string;
+    const auth = () => ({ Authorization: `Bearer ${token}` });
+    const createTask = async (title: string) =>
+      (await http.post('/api/tasks').set(auth()).send({ title }).expect(201))
+        .body as { id: string; title: string };
+
+    beforeAll(async () => {
+      ({ token } = await register('habits@example.com'));
+    });
+
+    it('rejects a blank title', async () => {
+      const res = await http
+        .post('/api/tasks')
+        .set(auth())
+        .send({ title: '   ' })
+        .expect(400);
+      expect(res.body.message).toEqual(['Title is required']);
+    });
+
+    it('deletes a task: gone from the list, past days keep their snapshot', async () => {
+      const water = await createTask('Drink water');
+      const walk = await createTask('Walk');
+      await http
+        .post('/api/days')
+        .set(auth())
+        .send({ date: '2026-11-10', completedTaskIds: [water.id] })
+        .expect(201);
+
+      await http.delete(`/api/tasks/${water.id}`).set(auth()).expect(204);
+
+      const tasks = await http.get('/api/tasks').set(auth()).expect(200);
+      expect(tasks.body).toEqual([walk]);
+      const days = await http.get('/api/days').set(auth()).expect(200);
+      expect(days.body[0].tasks).toEqual([
+        { taskId: water.id, title: 'Drink water', completed: true },
+        { taskId: walk.id, title: 'Walk', completed: false },
+      ]);
+      // A later day is built from the current tasks only.
+      const next = await http
+        .post('/api/days')
+        .set(auth())
+        .send({ date: '2026-11-11', completedTaskIds: [] })
+        .expect(201);
+      expect(next.body.tasks).toEqual([
+        { taskId: walk.id, title: 'Walk', completed: false },
+      ]);
+    });
+
+    it("404s for a missing or someone else's task, 400 for a bad id, 401 without a token", async () => {
+      const mine = await createTask('Mine');
+      const stranger = await register('habit-stranger@example.com');
+      await http
+        .delete(`/api/tasks/${mine.id}`)
+        .set('Authorization', `Bearer ${stranger.token}`)
+        .expect(404);
+      await http.delete(`/api/tasks/${mine.id}`).set(auth()).expect(204);
+      await http.delete(`/api/tasks/${mine.id}`).set(auth()).expect(404);
+      await http.delete('/api/tasks/not-a-uuid').set(auth()).expect(400);
+      await http.delete(`/api/tasks/${mine.id}`).expect(401);
+    });
+  });
 });

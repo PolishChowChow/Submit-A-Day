@@ -5,6 +5,8 @@ import { Platform } from 'react-native';
 export const StorageKeys = {
   authToken: 'auth.token',
   themePreference: 'theme.preference',
+  /** Text left in the "Add habit" dialog when it was closed without saving. */
+  habitDraft: 'habits.draft',
 } as const;
 
 type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];
