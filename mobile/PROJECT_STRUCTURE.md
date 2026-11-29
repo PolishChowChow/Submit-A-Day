@@ -308,7 +308,7 @@ Rules from the server you'll see in the UI:
 - An email that already has a password account gets 409 "Sign in with your password, then connect GitHub in Settings". The server never links by email.
 - An account created with GitHub has `hasPassword: false`, so Settings shows no **Disconnect**.
 
-Setup (registering the GitHub app, callback URLs, server env): [server/PROJECT_STRUCTURE.md → GitHub sign-in](../server/PROJECT_STRUCTURE.md#github-sign-in). **Expo Go can't do OAuth**: test on web or in a development build (`npx expo run:android` / `run:ios`). With `EXPO_PUBLIC_GITHUB_CLIENT_ID` unset the GitHub buttons are hidden. In mock mode the GitHub calls are faked, but the button still opens real GitHub, so it needs the client ID.
+Setup (registering the GitHub app, callback URLs, server env): [server/PROJECT_STRUCTURE.md → GitHub sign-in](../server/PROJECT_STRUCTURE.md#github-sign-in). **Expo Go can't do OAuth**: test on web or in a development build (`npx expo run:android` / `run:ios`). With `EXPO_PUBLIC_GITHUB_CLIENT_ID` unset, **Continue with GitHub** is still shown but disabled, with a hint (development builds name the variable to set), and Settings hides **Connect GitHub**. In mock mode the GitHub calls are faked, but the button still opens real GitHub, so it needs the client ID.
 
 ---
 
@@ -387,7 +387,7 @@ Need the scheme in code? `useColorScheme()` from `@/theme` (not from `react-nati
 |---|---|---|
 | `EXPO_PUBLIC_API_URL` | `src/constants/config.ts` | Yes: the app throws on startup if it's missing |
 | `EXPO_PUBLIC_USE_MOCKS` | `src/dev/flags.ts` | TEMP. `true` = fake backend |
-| `EXPO_PUBLIC_GITHUB_CLIENT_ID` | `src/constants/config.ts` | No. Public GitHub client ID; unset = GitHub buttons hidden |
+| `EXPO_PUBLIC_GITHUB_CLIENT_ID` | `src/constants/config.ts` | No. Public GitHub client ID; unset = **Continue with GitHub** shown disabled with a hint |
 
 `cp .env.template .env` and set the real URL. `EXPO_PUBLIC_*` values are bundled into the app, so never put secrets in them.
 

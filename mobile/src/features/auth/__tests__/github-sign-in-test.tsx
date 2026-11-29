@@ -52,10 +52,27 @@ async function pressGitHub() {
 }
 
 describe('GitHubSignInButton', () => {
-  it('is hidden when no GitHub client ID is configured', async () => {
+  it('is always offered, but disabled with a setup hint when no client ID is configured', async () => {
     mockConfig.GITHUB_CLIENT_ID = null;
     await renderWithProviders(<GitHubSignInButton />);
-    expect(screen.queryByText('Continue with GitHub')).not.toBeOnTheScreen();
+
+    const button = screen.getByRole('button', { name: 'Continue with GitHub' });
+    expect(button).toBeDisabled();
+    // Jest runs as a development build (__DEV__), which names the variable to set.
+    expect(
+      screen.getByText(
+        "GitHub sign-in isn't set up in this build. Set EXPO_PUBLIC_GITHUB_CLIENT_ID in mobile/.env and restart Expo."
+      )
+    ).toBeOnTheScreen();
+
+    await fireEvent.press(button);
+    expect(mockPromptAsync).not.toHaveBeenCalled();
+  });
+
+  it('is enabled when configured, with no setup hint', async () => {
+    await renderWithProviders(<GitHubSignInButton />);
+    expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeEnabled();
+    expect(screen.queryByText(/isn't set up/)).not.toBeOnTheScreen();
   });
 
   it('sends the code, redirect URI and PKCE verifier to the server, then signs in', async () => {

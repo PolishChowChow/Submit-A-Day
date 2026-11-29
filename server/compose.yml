@@ -1,0 +1,40 @@
+# Local MySQL for the API. Run from server/:  npm run db:up   (= docker compose up -d --wait)
+#
+# Credentials come from server/.env, the same file the API reads, so the two always match.
+# Compose reads .env from this folder automatically for the ${...} values below.
+
+name: submit-a-day
+
+services:
+  mysql:
+    image: mysql:8.4 # LTS line
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:?Set DB_NAME in server/.env}
+      # Must not be "root": the image creates this user and grants it everything on MYSQL_DATABASE.
+      MYSQL_USER: ${DB_USER:?Set DB_USER in server/.env}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in server/.env (the container needs one)}
+      # The API never uses root. A random password is generated and printed once in the logs.
+      MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+      TZ: UTC
+    ports:
+      # Bound to 127.0.0.1 only: the database is not reachable from other machines on the network.
+      - '127.0.0.1:${DB_PORT:-3306}:3306'
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # Over TCP on purpose: during first-run initialization MySQL runs with networking off,
+      # so this only turns healthy once the real server accepts the app user.
+      test:
+        [
+          'CMD-SHELL',
+          'mysqladmin ping -h 127.0.0.1 -u "$$MYSQL_USER" -p"$$MYSQL_PASSWORD" --silent',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  # Data survives `docker compose down`. `npm run db:reset` deletes it.
+  mysql-data:
