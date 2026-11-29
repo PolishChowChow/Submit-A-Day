@@ -85,7 +85,7 @@ mobile/
     │   │   ├── api.ts                # GET / POST /api/tasks, PUT /api/tasks/order, DELETE /api/tasks/:id
     │   │   ├── queries.ts            # taskKeys, useTasks, useCreateTask, useReorderTasks (optimistic), useDeleteTask
     │   │   ├── components/           # habit-form (shared add form; unsaved text kept as a draft in storage),
-    │   │   │                         #   add-habit-dialog, edit-habits-dialog (reorder ↑/↓, delete with confirm, add)
+    │   │   │                         #   add-habit-dialog, edit-habits-dialog (reorder ↑/↓, delete with confirm; "Add habit" swaps to add-habit-dialog and back)
     │   │   └── types.ts              # Task, CreateTaskInput
     │   └── settings/
     │       ├── index.ts

@@ -8,18 +8,16 @@ import { Dialog, PrimaryButton, QueryState } from '@/components/ui';
 
 import { useDeleteTask, useReorderTasks, useTasks } from '../queries';
 import type { Task } from '../types';
-import { HabitForm, useHabitForm } from './habit-form';
+import { AddHabitDialog } from './add-habit-dialog';
 
 /**
- * One dialog, three views (rather than dialogs stacked on dialogs, which iOS handles badly):
- * the list, "Add a habit" and "Delete habit?". Back / backdrop / Escape step back to the list,
- * and from the list close the dialog.
+ * The editor has two views, the list and "Delete habit?". Back / backdrop / Escape on the
+ * confirmation step back to the list; on the list they close the editor.
  */
-type View = { name: 'list' } | { name: 'add' } | { name: 'delete'; task: Task };
+type View = { name: 'list' } | { name: 'delete'; task: Task };
 
 const TITLES: Record<View['name'], string> = {
   list: 'Edit habits',
-  add: 'Add a habit',
   delete: 'Delete habit?',
 };
 
@@ -28,22 +26,25 @@ type EditHabitsDialogProps = {
   onClose: () => void;
 };
 
-/** "Edit habits": reorder (↑ / ↓), delete (after confirming) and add, without leaving the screen. */
+/**
+ * "Edit habits": reorder (↑ / ↓), delete (after confirming) and add, without leaving the screen.
+ *
+ * "Add habit" is a step out and back: the editor closes, the regular Add habit dialog opens, and
+ * leaving it either way (Save, Cancel, back, tapping outside) brings the editor back, with the
+ * new habit at the end. Only one dialog is on screen at a time (no dialog over a dialog).
+ */
 export function EditHabitsDialog({ open, onClose }: EditHabitsDialogProps) {
   const [view, setView] = useState<View>({ name: 'list' });
+  const [adding, setAdding] = useState(false);
   const toList = () => setView({ name: 'list' });
 
   const tasks = useTasks();
   const reorder = useReorderTasks();
   const deleteTask = useDeleteTask();
-  const form = useHabitForm({
-    active: open && view.name === 'add',
-    onSaved: toList,
-    onCancelled: toList,
-  });
 
   const closeDialog = () => {
     reorder.reset();
+    setAdding(false);
     toList();
     onClose();
   };
@@ -76,99 +77,101 @@ export function EditHabitsDialog({ open, onClose }: EditHabitsDialogProps) {
     reorder.mutate(ids);
   };
 
-  const back = view.name === 'list' ? closeDialog : view.name === 'add' ? form.cancel : leaveDelete;
+  const back = view.name === 'list' ? closeDialog : leaveDelete;
 
   return (
-    <Dialog open={open} onClose={back} title={TITLES[view.name]}>
-      {view.name === 'add' ? (
-        <HabitForm form={form} />
-      ) : view.name === 'delete' ? (
-        <>
-          <Paragraph color="placeholder-color">
-            &quot;{view.task.title}&quot; will be removed from your daily checklist. Days you
-            already submitted keep it.
-          </Paragraph>
-          <FormError message={deleteTask.error?.message} />
-          <XStack gap="3" justifyContent="flex-end">
-            <Button
-              variant="outlined"
-              onPress={leaveDelete}
-              disabled={deleteTask.isPending}
-              aria-label="Cancel"
+    <>
+      <Dialog open={open && !adding} onClose={back} title={TITLES[view.name]}>
+        {view.name === 'delete' ? (
+          <>
+            <Paragraph color="placeholder-color">
+              &quot;{view.task.title}&quot; will be removed from your daily checklist. Days you
+              already submitted keep it.
+            </Paragraph>
+            <FormError message={deleteTask.error?.message} />
+            <XStack gap="3" justifyContent="flex-end">
+              <Button
+                variant="outlined"
+                onPress={leaveDelete}
+                disabled={deleteTask.isPending}
+                aria-label="Cancel"
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="outlined"
+                borderColor="danger"
+                color="danger"
+                fontWeight="700"
+                onPress={() => confirmDelete(view.task)}
+                disabled={deleteTask.isPending}
+                icon={deleteTask.isPending ? <Spinner color="danger" /> : undefined}
+                aria-label="Delete"
+                aria-busy={deleteTask.isPending}
+              >
+                Delete
+              </Button>
+            </XStack>
+          </>
+        ) : (
+          <>
+            <QueryState
+              query={tasks}
+              isEmpty={(list) => list.length === 0}
+              emptyMessage="No habits yet. Add one below."
             >
-              Cancel
-            </Button>
-            <Button
-              variant="outlined"
-              borderColor="danger"
-              color="danger"
-              fontWeight="700"
-              onPress={() => confirmDelete(view.task)}
-              disabled={deleteTask.isPending}
-              icon={deleteTask.isPending ? <Spinner color="danger" /> : undefined}
-              aria-label="Delete"
-              aria-busy={deleteTask.isPending}
-            >
-              Delete
-            </Button>
-          </XStack>
-        </>
-      ) : (
-        <>
-          <QueryState
-            query={tasks}
-            isEmpty={(list) => list.length === 0}
-            emptyMessage="No habits yet. Add one below."
-          >
-            {(list) => (
-              <ScrollView style={{ maxHeight: 360 }}>
-                {list.map((task, index) => (
-                  <YStack key={task.id}>
-                    {index > 0 ? <Separator borderColor="border-color" /> : null}
-                    <XStack alignItems="center" gap="1" paddingVertical="1">
-                      <Paragraph flex={1} color="color">
-                        {task.title}
-                      </Paragraph>
-                      <IconButton
-                        icon={<ChevronUp size={18} />}
-                        label={`Move ${task.title} up`}
-                        onPress={() => move(list, index, -1)}
-                        disabled={index === 0 || reorder.isPending}
-                      />
-                      <IconButton
-                        icon={<ChevronDown size={18} />}
-                        label={`Move ${task.title} down`}
-                        onPress={() => move(list, index, 1)}
-                        disabled={index === list.length - 1 || reorder.isPending}
-                      />
-                      <IconButton
-                        icon={<Trash2 size={18} />}
-                        label={`Delete ${task.title}`}
-                        onPress={() => setView({ name: 'delete', task })}
-                      />
-                    </XStack>
-                  </YStack>
-                ))}
-              </ScrollView>
-            )}
-          </QueryState>
-          <FormError message={reorder.error?.message} />
-          <XStack gap="3" justifyContent="space-between">
-            <Button
-              variant="outlined"
-              icon={<Plus size={16} />}
-              onPress={() => setView({ name: 'add' })}
-              aria-label="Add habit"
-            >
-              Add habit
-            </Button>
-            <PrimaryButton size="md" onPress={closeDialog} aria-label="Done">
-              Done
-            </PrimaryButton>
-          </XStack>
-        </>
-      )}
-    </Dialog>
+              {(list) => (
+                <ScrollView style={{ maxHeight: 360 }}>
+                  {list.map((task, index) => (
+                    <YStack key={task.id}>
+                      {index > 0 ? <Separator borderColor="border-color" /> : null}
+                      <XStack alignItems="center" gap="1" paddingVertical="1">
+                        <Paragraph flex={1} color="color">
+                          {task.title}
+                        </Paragraph>
+                        <IconButton
+                          icon={<ChevronUp size={18} />}
+                          label={`Move ${task.title} up`}
+                          onPress={() => move(list, index, -1)}
+                          disabled={index === 0 || reorder.isPending}
+                        />
+                        <IconButton
+                          icon={<ChevronDown size={18} />}
+                          label={`Move ${task.title} down`}
+                          onPress={() => move(list, index, 1)}
+                          disabled={index === list.length - 1 || reorder.isPending}
+                        />
+                        <IconButton
+                          icon={<Trash2 size={18} />}
+                          label={`Delete ${task.title}`}
+                          onPress={() => setView({ name: 'delete', task })}
+                        />
+                      </XStack>
+                    </YStack>
+                  ))}
+                </ScrollView>
+              )}
+            </QueryState>
+            <FormError message={reorder.error?.message} />
+            <XStack gap="3" justifyContent="space-between">
+              <Button
+                variant="outlined"
+                icon={<Plus size={16} />}
+                onPress={() => setAdding(true)}
+                aria-label="Add habit"
+              >
+                Add habit
+              </Button>
+              <PrimaryButton size="md" onPress={closeDialog} aria-label="Done">
+                Done
+              </PrimaryButton>
+            </XStack>
+          </>
+        )}
+      </Dialog>
+      {/* Leaving it, saved or not, hands back to the editor (still open underneath in state). */}
+      <AddHabitDialog open={open && adding} onClose={() => setAdding(false)} />
+    </>
   );
 }
 

@@ -27,6 +27,7 @@ export function Dialog({ open, onClose, title, children }: DialogProps) {
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
+          testID="dialog-backdrop"
           accessible={false}
           importantForAccessibility="no"
         />

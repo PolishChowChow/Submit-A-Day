@@ -229,19 +229,25 @@ describe('Edit habits dialog', () => {
     await waitFor(() => expect(shownOrder()).toEqual(['Drink water', 'Walk']));
   });
 
-  it('adds a habit from the editor: back to the list with it at the end', async () => {
+  it('Add habit swaps the editor for the Add habit dialog; saving brings the editor back', async () => {
     createTask.mockResolvedValue({ id: 't4', title: 'Stretch' });
     await openEdit();
 
     await press('Add habit');
-    await fireEvent.changeText(await screen.findByLabelText('New habit'), 'Stretch');
+    expect(await screen.findByText('Add a habit')).toBeOnTheScreen();
+    // One dialog at a time: the editor is closed while adding.
+    expect(screen.queryByText('Edit habits')).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Done' })).not.toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByLabelText('New habit'), 'Stretch');
     await press('Save');
 
-    await waitFor(() => expect(shownOrder()).toEqual(['Drink water', 'Walk', 'Read', 'Stretch']));
-    expect(screen.getByText('Edit habits')).toBeOnTheScreen();
+    expect(await screen.findByText('Edit habits')).toBeOnTheScreen();
+    expect(screen.queryByText('Add a habit')).not.toBeOnTheScreen();
+    expect(shownOrder()).toEqual(['Drink water', 'Walk', 'Read', 'Stretch']);
   });
 
-  it('cancelling an add keeps the draft and returns to the list', async () => {
+  it('cancelling the add brings the editor back and keeps the draft', async () => {
     await openEdit();
 
     await press('Add habit');
@@ -249,11 +255,38 @@ describe('Edit habits dialog', () => {
     await press('Cancel');
 
     expect(await screen.findByText('Edit habits')).toBeOnTheScreen();
+    expect(screen.queryByText('Add a habit')).not.toBeOnTheScreen();
     expect(await draft()).toBe('Journal');
     expect(createTask).not.toHaveBeenCalled();
 
     await press('Add habit');
     expect(await screen.findByLabelText('New habit')).toHaveDisplayValue('Journal');
+  });
+
+  it('tapping outside (or back / Escape) on the Add habit dialog also returns to the editor', async () => {
+    await openEdit();
+    await press('Add habit');
+    await screen.findByText('Add a habit');
+
+    // Only the open dialog is rendered, so this is the Add habit dialog's backdrop. Tapping it
+    // runs the same close handler as Android back and Escape on web.
+    await fireEvent.press(screen.getByTestId('dialog-backdrop', { includeHiddenElements: true }));
+
+    expect(await screen.findByText('Edit habits')).toBeOnTheScreen();
+    expect(screen.queryByText('Add a habit')).not.toBeOnTheScreen();
+  });
+
+  it('Done after adding closes everything', async () => {
+    createTask.mockResolvedValue({ id: 't4', title: 'Stretch' });
+    await openEdit();
+    await press('Add habit');
+    await fireEvent.changeText(await screen.findByLabelText('New habit'), 'Stretch');
+    await press('Save');
+    await screen.findByText('Edit habits');
+
+    await press('Done');
+    await waitFor(() => expect(screen.queryByText('Edit habits')).not.toBeOnTheScreen());
+    expect(screen.queryByText('Add a habit')).not.toBeOnTheScreen();
   });
 
   it('Done closes it', async () => {
