@@ -11,7 +11,8 @@
  *
  * At prebuild it copies each certificate to android/app/src/main/res/raw/, writes
  * res/xml/network_security_config.xml (main: HTTPS only; debug: also plain HTTP, for Metro) and
- * points the manifest at it. Certificates are public: commit them, never their private keys.
+ * points the manifest at it. The certificate files are git-ignored (*.pem): each machine that
+ * builds the app needs its own copy in certs/. Never put a private key there.
  */
 const fs = require('fs');
 const path = require('path');

@@ -1,7 +1,7 @@
 import { Stack } from 'expo-router';
-import { H3, Paragraph, Separator, YStack } from 'tamagui';
+import { H3, Paragraph, Separator, SizableText, YStack } from 'tamagui';
 
-import { ProgressBar, QueryState, Screen } from '@/components/ui';
+import { ChunkyCard, ProgressBar, QueryState, Screen } from '@/components/ui';
 
 import { TaskRow } from '../components/task-row';
 import { useDay } from '../queries';
@@ -25,16 +25,21 @@ export function DayDetailScreen({ id }: { id: string }) {
                 </H3>
                 <ProgressBar value={ratio} label={`${completed} of ${total} tasks done`} />
               </YStack>
-              <YStack>
-                {data.tasks.map((task) => (
-                  <TaskRow key={task.taskId} title={task.title} completed={task.completed} />
+              <ChunkyCard paddingVertical="1" gap="0">
+                {data.tasks.map((task, index) => (
+                  <YStack key={task.taskId}>
+                    {index > 0 ? <Separator borderColor="divider" /> : null}
+                    <TaskRow id={task.taskId} title={task.title} completed={task.completed} />
+                  </YStack>
                 ))}
-              </YStack>
+              </ChunkyCard>
               {data.note ? (
-                <>
-                  <Separator />
+                <ChunkyCard backgroundColor="xp-muted" gap="1">
+                  <SizableText fontFamily="heading" size="4" fontWeight="700">
+                    Note
+                  </SizableText>
                   <Paragraph>{data.note}</Paragraph>
-                </>
+                </ChunkyCard>
               ) : null}
             </>
           );

@@ -86,3 +86,31 @@ export function getStreak(dates: readonly string[], today: string): Streak {
 
   return { current, longest, submittedToday };
 }
+
+/** Streak lengths (days) that each unlock the next level. */
+export const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 200, 365] as const;
+
+export type StreakLevel = {
+  /** 1 + milestones reached (1–9). */
+  level: number;
+  /** The next milestone, or null once the last one is reached. */
+  next: number | null;
+  /** 0–1: how far from the last milestone reached to the next one. */
+  progress: number;
+  /** Days still needed for the next milestone (0 at the top). */
+  toNext: number;
+};
+
+/** Turns the current streak into a game-style level and the progress toward the next one. */
+export function getStreakLevel(current: number): StreakLevel {
+  const reached = STREAK_MILESTONES.filter((milestone) => current >= milestone).length;
+  const next = STREAK_MILESTONES[reached] ?? null;
+  if (next === null) return { level: reached + 1, next: null, progress: 1, toNext: 0 };
+  const previous = reached > 0 ? STREAK_MILESTONES[reached - 1]! : 0;
+  return {
+    level: reached + 1,
+    next,
+    progress: (current - previous) / (next - previous),
+    toNext: next - current,
+  };
+}

@@ -1,6 +1,7 @@
-import { Button, Label, Paragraph, Spinner, XStack, YStack } from 'tamagui';
+import { Button, Label, Paragraph, Spinner, XStack } from 'tamagui';
 
 import { FormError } from '@/components/form';
+import { ChunkyCard } from '@/components/ui';
 import {
   useCurrentUser,
   useGitHubFlow,
@@ -23,7 +24,7 @@ export function GitHubConnection() {
   if (!user.data.github && !link.enabled) return null;
 
   return (
-    <YStack gap="2">
+    <ChunkyCard gap="2">
       <Label>GitHub</Label>
       {user.data.github ? (
         <Connected
@@ -48,7 +49,7 @@ export function GitHubConnection() {
         </XStack>
       )}
       <FormError message={link.error ?? unlink.error?.message} />
-    </YStack>
+    </ChunkyCard>
   );
 }
 
@@ -64,7 +65,7 @@ function Connected({
   disconnecting: boolean;
 }) {
   return (
-    <YStack gap="2">
+    <ChunkyCard gap="2">
       <XStack alignItems="center" justifyContent="space-between" gap="3">
         <Paragraph flex={1}>Connected as @{login}</Paragraph>
         {user.hasPassword ? (
@@ -83,6 +84,6 @@ function Connected({
           You sign in with GitHub, so it stays connected.
         </Paragraph>
       )}
-    </YStack>
+    </ChunkyCard>
   );
 }

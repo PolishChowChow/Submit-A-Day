@@ -33,7 +33,7 @@ export function DaysScreen() {
                   }
                 />
                 {list.length > 0 ? (
-                  <SizableText size="4" fontWeight="700">
+                  <SizableText fontFamily="heading" size="6" fontWeight="700">
                     All submissions
                   </SizableText>
                 ) : null}

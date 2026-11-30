@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet } from 'react-native';
-import { H4, YStack } from 'tamagui';
+import { H4 } from 'tamagui';
+
+import { ChunkyCard } from './chunky';
 
 type DialogProps = {
   open: boolean;
@@ -31,21 +33,19 @@ export function Dialog({ open, onClose, title, children }: DialogProps) {
           accessible={false}
           importantForAccessibility="no"
         />
-        <YStack
+        <ChunkyCard
           role="dialog"
           aria-modal
           aria-label={title}
           width="100%"
           maxWidth={480}
           alignSelf="center"
-          gap="3"
-          padding="4"
-          borderRadius="4"
-          backgroundColor="background"
+          borderRadius={24}
+          depth={6}
         >
           <H4>{title}</H4>
           {children}
-        </YStack>
+        </ChunkyCard>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -56,6 +56,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: 16,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    // Deep indigo rather than black: keeps the playful palette behind the card.
+    backgroundColor: 'rgba(20, 24, 51, 0.6)',
   },
 });

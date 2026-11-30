@@ -38,7 +38,7 @@ mobile/
 ├── .env                      # Local env vars (git-ignored)
 ├── app.json                  # Expo config: icons, splash, plugins, experiments
 ├── plugins/                  # Local Expo config plugins (with-private-ca: trust the server's private CA)
-├── certs/                    # Public CA certificates bundled for that plugin (never private keys)
+├── certs/                    # CA certificate for that plugin (git-ignored *.pem; add it on each build machine)
 ├── eslint.config.js          # ESLint flat config (eslint-config-expo)
 ├── tamagui.config.ts         # Tamagui tokens/themes/media (v6 preset; longhand props enabled)
 ├── tsconfig.json             # Extends expo/tsconfig.base; `@/*` → src/*
@@ -368,6 +368,16 @@ Screens never call `api` or `useQuery` with raw keys directly; they use the feat
 ```
 Tamagui v3 tokens have **no `$` prefix** (`background`, `color`, `border-color`, `red-500`, space `"1"`–`"10"`).
 Need the scheme in code? `useColorScheme()` from `@/theme` (not from `react-native`). Need to change it? `useAppTheme().setPreference('dark')`.
+
+### The look ("chunky adventure")
+
+Bright, playful, game-like, and entirely our own (no third-party characters or logos):
+
+- **Palette** (`tamagui.config.ts`): warm cream / night-indigo `background`, white `surface` cards, dark `ink` outlines (also `border-color`, so inputs and outlined buttons get it), soft `divider` lines, coral `primary`, `success` green, `streak` orange, `xp` yellow, and `habit-1`…`habit-6` badge colors.
+- **Font**: Fredoka (`@expo-google-fonts/fredoka`), loaded in `src/app/_layout.tsx` before the splash screen hides; `fontFamily="heading"` for titles. Header and tab-bar fonts: `useNavigationStyles()` in `src/theme`.
+- **Building blocks** (`@/components/ui`): `ChunkyCard` (ink outline + hard offset shadow), `ChunkyButton` / `PrimaryButton` (sink into their shadow when pressed), `ProgressBar` (`tone="xp"` for level bars), `HabitBadge` + `habitColor(id)` (a stable color per habit), `Mascot` ("Sprout", our SVG critter; `mood="cheer"` for wins). New screens should compose these rather than restyle Tamagui primitives.
+- **Streak levels**: `getStreakLevel()` in `features/days/utils.ts` turns the streak into a level and the progress toward the next milestone (`STREAK_MILESTONES`).
+- Animations (mascot bob, checkbox pop, bar fill) stop with the system "reduce motion" setting.
 
 ---
 

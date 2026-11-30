@@ -1,20 +1,9 @@
 import { Link } from 'expo-router';
-import { PartyPopper, Plus } from 'lucide-react-native';
+import { Plus } from 'lucide-react-native';
 import { useState } from 'react';
-import {
-  Button,
-  Card,
-  H2,
-  H4,
-  Paragraph,
-  Separator,
-  Spinner,
-  useTheme,
-  XStack,
-  YStack,
-} from 'tamagui';
+import { H2, H4, Paragraph, Separator, Spinner, XStack, YStack } from 'tamagui';
 
-import { ErrorState, ProgressBar, Screen } from '@/components/ui';
+import { ChunkyButton, ChunkyCard, ErrorState, Mascot, ProgressBar, Screen } from '@/components/ui';
 import { AddHabitDialog, EditHabitsDialog, useTasks } from '@/features/tasks';
 
 import { StreakCard } from '../components/streak-card';
@@ -74,42 +63,32 @@ export function TodayScreen() {
 }
 
 function AlreadyDone({ day }: { day: Day }) {
-  const theme = useTheme();
   const { completed, total, ratio } = getDayProgress(day);
 
   return (
     <YStack gap="4">
-      <Card
-        padding="4"
-        gap="2"
-        alignItems="center"
-        borderRadius="4"
-        borderWidth={1}
-        borderColor="border-color"
-        backgroundColor="background"
-      >
-        <PartyPopper size={36} color={theme.primary?.val} />
+      <ChunkyCard alignItems="center" backgroundColor="success-muted">
+        <Mascot mood="cheer" />
         <H4>Already done</H4>
         <Paragraph color="placeholder-color" textAlign="center">
           You submitted today with {completed} / {total} tasks. Come back tomorrow!
         </Paragraph>
-      </Card>
+        <YStack alignSelf="stretch">
+          <ProgressBar value={ratio} label={`${completed} of ${total} tasks done`} />
+        </YStack>
+      </ChunkyCard>
 
-      <ProgressBar value={ratio} label={`${completed} of ${total} tasks done`} />
-
-      <Card backgroundColor="surface" paddingHorizontal="4" borderRadius="4">
+      <ChunkyCard paddingVertical="1" gap="0">
         {day.tasks.map((task, index) => (
           <YStack key={task.taskId}>
-            {index > 0 ? <Separator borderColor="border-color" /> : null}
-            <TaskRow title={task.title} completed={task.completed} />
+            {index > 0 ? <Separator borderColor="divider" /> : null}
+            <TaskRow id={task.taskId} title={task.title} completed={task.completed} />
           </YStack>
         ))}
-      </Card>
+      </ChunkyCard>
 
       <Link href={{ pathname: '/days/[id]', params: { id: day.id } }} asChild>
-        <Button variant="outlined" borderColor="primary" color="primary">
-          View details
-        </Button>
+        <ChunkyButton>View details</ChunkyButton>
       </Link>
 
       <PlanTomorrow />
@@ -129,23 +108,17 @@ function PlanTomorrow() {
   return (
     <YStack gap="2">
       <XStack justifyContent="space-between" alignItems="center">
-        <Button
+        <ChunkyButton
           size="sm"
-          variant="outlined"
           icon={<Plus size={16} />}
           onPress={() => setAdding(true)}
           aria-label="Add habit"
         >
           Add habit
-        </Button>
-        <Button
-          size="sm"
-          variant="outlined"
-          onPress={() => setEditing(true)}
-          aria-label="Edit habits"
-        >
+        </ChunkyButton>
+        <ChunkyButton size="sm" onPress={() => setEditing(true)} aria-label="Edit habits">
           Edit habits
-        </Button>
+        </ChunkyButton>
       </XStack>
       {added ? (
         <Paragraph size="2" color="placeholder-color" role="status">

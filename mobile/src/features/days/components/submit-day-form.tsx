@@ -1,9 +1,9 @@
 import { Plus } from 'lucide-react-native';
 import { useState } from 'react';
-import { Button, Card, Paragraph, Separator, XStack, YStack } from 'tamagui';
+import { H4, Paragraph, Separator, SizableText, XStack, YStack } from 'tamagui';
 
 import { FormError } from '@/components/form';
-import { PrimaryButton, ProgressBar } from '@/components/ui';
+import { ChunkyButton, ChunkyCard, Mascot, PrimaryButton, ProgressBar } from '@/components/ui';
 import { AddHabitDialog, EditHabitsDialog, type Task } from '@/features/tasks';
 
 import { useCreateDay } from '../queries';
@@ -38,64 +38,67 @@ export function SubmitDayForm({ date, tasks }: SubmitDayFormProps) {
 
   // 409 (already submitted) isn't shown: the Today screen switches to "Already done" instead.
   const errorMessage = createDay.error?.status === 409 ? undefined : createDay.error?.message;
+  const allDone = tasks.length > 0 && checked.size === tasks.length;
 
   return (
     <>
       {tasks.length === 0 ? (
         // Nothing to tick, so nothing to submit: add a habit first.
-        <Card
-          padding="4"
-          gap="3"
-          alignItems="center"
-          borderRadius="4"
-          borderWidth={1}
-          borderColor="border-color"
-          backgroundColor="background"
-        >
+        <ChunkyCard alignItems="center">
+          <Mascot />
+          <H4 textAlign="center">Your adventure starts here</H4>
           <Paragraph color="placeholder-color" textAlign="center">
             No habits yet. Add the things you want to do every day, then tick them off here.
           </Paragraph>
           <PrimaryButton icon={<Plus />} onPress={() => setAdding(true)} aria-label="Add habit">
             Add habit
           </PrimaryButton>
-        </Card>
+        </ChunkyCard>
       ) : (
         <YStack gap="4">
           <XStack justifyContent="space-between" alignItems="center">
-            <Button
+            <ChunkyButton
               size="sm"
-              variant="outlined"
               icon={<Plus size={16} />}
               onPress={() => setAdding(true)}
               aria-label="Add habit"
             >
               Add habit
-            </Button>
-            <Button
-              size="sm"
-              variant="outlined"
-              onPress={() => setEditing(true)}
-              aria-label="Edit habits"
-            >
+            </ChunkyButton>
+            <ChunkyButton size="sm" onPress={() => setEditing(true)} aria-label="Edit habits">
               Edit habits
-            </Button>
+            </ChunkyButton>
           </XStack>
-          <ProgressBar
-            value={checked.size / tasks.length}
-            label={`${checked.size} of ${tasks.length} tasks done`}
-          />
-          <Card backgroundColor="surface" paddingHorizontal="4" borderRadius="4">
+          <ChunkyCard paddingVertical="3" gap="2">
+            <XStack alignItems="center" justifyContent="space-between">
+              <H4>Today&apos;s quests</H4>
+              <SizableText fontFamily="heading" size="5" fontWeight="700">
+                {checked.size}/{tasks.length}
+              </SizableText>
+            </XStack>
+            <ProgressBar
+              value={checked.size / tasks.length}
+              label={`${checked.size} of ${tasks.length} tasks done`}
+            />
+            {allDone ? (
+              <Paragraph size="2" color="success" fontWeight="700">
+                All cleared! Submit to claim today.
+              </Paragraph>
+            ) : null}
+          </ChunkyCard>
+          <ChunkyCard paddingVertical="1" gap="0">
             {tasks.map((task, index) => (
               <YStack key={task.id}>
-                {index > 0 ? <Separator borderColor="border-color" /> : null}
+                {index > 0 ? <Separator borderColor="divider" /> : null}
                 <TaskRow
+                  id={task.id}
                   title={task.title}
                   completed={checked.has(task.id)}
                   onToggle={createDay.isPending ? undefined : () => toggle(task.id)}
                 />
               </YStack>
             ))}
-          </Card>
+          </ChunkyCard>
 
           <FormError message={errorMessage} />
 

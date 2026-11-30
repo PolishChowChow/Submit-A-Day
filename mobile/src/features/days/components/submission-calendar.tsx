@@ -1,6 +1,8 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { Button, Card, SizableText, useTheme, XStack, YStack } from 'tamagui';
+import { Button, SizableText, useTheme, XStack, YStack } from 'tamagui';
+
+import { ChunkyCard } from '@/components/ui';
 
 import type { Day } from '../types';
 import { parseIsoDate, toIsoDate } from '../utils';
@@ -43,9 +45,7 @@ export function SubmissionCalendar({
 
   const isCurrentMonth =
     month.year === todayDate.getFullYear() && month.month === todayDate.getMonth();
-  const submittedThisMonth = weeks
-    .flat()
-    .filter((cell) => cell && byDate.has(cell.iso)).length;
+  const submittedThisMonth = weeks.flat().filter((cell) => cell && byDate.has(cell.iso)).length;
 
   const shift = (delta: number) =>
     setMonth(({ year, month: m }) => {
@@ -59,7 +59,7 @@ export function SubmissionCalendar({
   });
 
   return (
-    <Card backgroundColor="surface" padding="3" borderRadius="4" gap="2" testID="submission-calendar">
+    <ChunkyCard padding="3" gap="2" testID="submission-calendar">
       <XStack alignItems="center" justifyContent="space-between">
         <Button
           size="sm"
@@ -71,7 +71,7 @@ export function SubmissionCalendar({
           aria-label="Previous month"
         />
         <YStack alignItems="center">
-          <SizableText size="4" fontWeight="700" textTransform="capitalize">
+          <SizableText fontFamily="heading" size="5" fontWeight="700" textTransform="capitalize">
             {title}
           </SizableText>
           <SizableText size="1" color="placeholder-color">
@@ -114,9 +114,9 @@ export function SubmissionCalendar({
                   borderRadius={18}
                   alignItems="center"
                   justifyContent="center"
-                  backgroundColor={day ? 'primary' : 'transparent'}
-                  borderWidth={isToday ? 2 : 0}
-                  borderColor={day ? 'primary-color' : 'primary'}
+                  backgroundColor={day ? 'primary' : isToday ? 'xp-muted' : 'transparent'}
+                  borderWidth={day || isToday ? 2.5 : 0}
+                  borderColor={isToday ? 'ink' : day ? 'ink' : 'transparent'}
                   opacity={isFuture ? 0.35 : 1}
                   onPress={day && onSelectDay ? () => onSelectDay(day) : undefined}
                   cursor={day && onSelectDay ? 'pointer' : undefined}
@@ -136,7 +136,7 @@ export function SubmissionCalendar({
           })}
         </XStack>
       ))}
-    </Card>
+    </ChunkyCard>
   );
 }
 

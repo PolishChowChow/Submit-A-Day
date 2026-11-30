@@ -1,7 +1,8 @@
 import { Platform } from 'react-native';
-import { Button, Paragraph, Separator, Spinner, XStack, YStack } from 'tamagui';
+import { Paragraph, Separator, Spinner, XStack, YStack } from 'tamagui';
 
 import { FormError } from '@/components/form';
+import { ChunkyButton } from '@/components/ui';
 
 import { useGitHubFlow } from '../github';
 import { useGitHubSignIn } from '../queries';
@@ -22,14 +23,13 @@ export function GitHubSignInButton() {
   return (
     <YStack gap="3">
       <XStack alignItems="center" gap="3">
-        <Separator />
+        <Separator borderColor="divider" />
         <Paragraph size="2" color="placeholder-color">
           or
         </Paragraph>
-        <Separator />
+        <Separator borderColor="divider" />
       </XStack>
-      <Button
-        variant="outlined"
+      <ChunkyButton
         onPress={github.start}
         disabled={!github.enabled || github.disabled}
         opacity={github.enabled ? 1 : 0.6}
@@ -42,7 +42,7 @@ export function GitHubSignInButton() {
         aria-busy={github.busy}
       >
         Continue with GitHub
-      </Button>
+      </ChunkyButton>
       {github.enabled ? null : (
         <Paragraph size="2" color="placeholder-color" textAlign="center">
           {NOT_CONFIGURED_HINT}
