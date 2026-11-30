@@ -42,7 +42,8 @@ mobile/
 ├── eslint.config.js          # ESLint flat config (eslint-config-expo)
 ├── tamagui.config.ts         # Tamagui tokens/themes/media (v6 preset; longhand props enabled)
 ├── tsconfig.json             # Extends expo/tsconfig.base; `@/*` → src/*
-├── assets/                   # App icon, splash, adaptive icons
+├── assets/                   # images/: app icon, splash, adaptive + monochrome icons, favicon (PNG)
+│                             # brand/: their SVG sources, all drawn from the mascot
 └── src/
     ├── app/                          # ROUTES ONLY (thin files that render feature screens)
     │   ├── _layout.tsx               # Providers + splash + auth guard (Stack.Protected)
@@ -89,6 +90,8 @@ mobile/
     │   │   ├── components/           # habit-form (shared add form; unsaved text kept as a draft in storage),
     │   │   │                         #   add-habit-dialog, edit-habits-dialog (reorder ↑/↓, delete with confirm; "Add habit" swaps to add-habit-dialog and back)
     │   │   └── types.ts              # Task, CreateTaskInput
+    │   ├── reminders/                # 6 PM "submit your day" local notification: scheduling (notifications.ts,
+    │   │                             #   no-op on web), Settings switch, useReminderSync (mounted in (app)/_layout)
     │   └── settings/
     │       ├── index.ts
     │       ├── components/           # theme-picker
@@ -101,7 +104,8 @@ mobile/
     ├── lib/                          # Framework-level plumbing, no UI
     │   ├── api/                      # Axios client, auth header, 401 handling, ApiError
     │   ├── query/                    # QueryClient defaults, app-focus refetch, conventions doc
-    │   └── storage.ts                # SecureStore / localStorage wrapper + StorageKeys (token, theme, habit draft)
+    │   ├── local-store/              # Non-secret device data: SQLite kv-store (native) / localStorage (web)
+│   └── storage.ts                # SecureStore / localStorage wrapper + StorageKeys (token, theme, habit draft)
     │
     ├── theme/                        # Automatic light/dark system
     │   ├── theme-provider.tsx        # AppThemeProvider, useAppTheme, useColorScheme
@@ -369,6 +373,19 @@ Screens never call `api` or `useQuery` with raw keys directly; they use the feat
 Tamagui v3 tokens have **no `$` prefix** (`background`, `color`, `border-color`, `red-500`, space `"1"`–`"10"`).
 Need the scheme in code? `useColorScheme()` from `@/theme` (not from `react-native`). Need to change it? `useAppTheme().setPreference('dark')`.
 
+### Data kept on the device
+
+| What | Where | Lifetime |
+|---|---|---|
+| Auth token, habit draft, theme, reminder on/off | `@/lib/storage` (Keychain / Keystore; localStorage on web) | Until sign-out / changed |
+| Today's ticked habits (`{ date, taskIds }`) | `@/lib/local-store` (SQLite via `expo-sqlite/kv-store`; localStorage on web) | Saved on every tick; dropped on a new day, after submitting and on sign-out |
+
+Restored by `SubmitDayForm` (`features/days/checklist-store.ts`); ticks for deleted habits are ignored.
+
+### Evening reminder
+
+Local notifications (`expo-notifications`), no server: one at 18:00 for each of the next 7 days, skipping today once it's submitted. `useReminderSync` re-plans on app start, after submitting and when the Settings switch changes; sign-out cancels them. Best-effort delivery (Android may be a few minutes late; exact alarms need a permission Android 14 denies by default). Permission is asked when the reminder is first scheduled (Android 13+ needs the `reminders` channel first). Not on web.
+
 ### The look ("chunky adventure")
 
 Bright, playful, game-like, and entirely our own (no third-party characters or logos):
@@ -430,6 +447,8 @@ Password for all three: **`password123`**.
 Re-run `npm run db:seed` to reset them (for example, to re-open today after submitting it). The **Skip sign-in** button only exists in mock mode: its fake token gets a 401 from the real server. Details: [server/PROJECT_STRUCTURE.md → Seed data](../server/PROJECT_STRUCTURE.md#seed-data-test-accounts).
 
 ### app.json highlights
+- Identity: display name **Submit-A-Day**; Android package and iOS bundle id `com.polishchowchow.submitaday`. `slug` (`mobile`, tied to the EAS project) and `scheme` (`mobile`, used by the `mobile://oauth/github` sign-in redirect) are deliberately unchanged: renaming either needs the EAS project / server `GITHUB_REDIRECT_URIS` and GitHub app updated too
+- Icons and splash: the mascot on sunny yellow (`#FFC93C`); splash on cream (`#FFF6E0`), night indigo in dark mode. Sources in `assets/brand/`. Native resources: rebuild the app after changing them
 - Plugins: `expo-router`, `expo-splash-screen`, `expo-secure-store`, `./plugins/with-private-ca`
 - **Private CA (Android).** The server's certificate comes from a private CA. Android apps ignore CAs installed on the phone, so `with-private-ca` bundles `certs/root-ca.pem` and trusts it **only** for the domains in its `app.json` options (other hosts: system CAs only). Release builds are HTTPS-only; debug builds also allow plain HTTP so they can load JavaScript from Metro. After changing the certificate or domains: `npx expo prebuild -p android`, then rebuild. The server must send its full chain (certificate + intermediate)
 - `userInterfaceStyle: "automatic"` (required for the system theme)

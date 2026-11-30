@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { tasksApi } from '@/features/tasks/api';
 import { ApiError, ERROR_MESSAGES } from '@/lib/api/errors';
+import { LocalKeys, localStore } from '@/lib/local-store';
 import { renderWithProviders } from '@/test-utils/render';
 
 import { daysApi } from '../api';
@@ -202,5 +203,93 @@ describe('TodayScreen', () => {
       ])
     );
     for (const fn of Object.values(mockNavigation)) expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe('TodayScreen keeps your ticks between visits', () => {
+  const saved = async () => {
+    const raw = await localStore.get(LocalKeys.checklist);
+    return raw ? (JSON.parse(raw) as { date: string; taskIds: string[] }) : null;
+  };
+
+  beforeEach(() => {
+    listDays.mockResolvedValue([]);
+  });
+
+  it('saves on the device every time a habit is ticked or unticked', async () => {
+    await renderWithProviders(<TodayScreen />);
+
+    await fireEvent.press(await screen.findByLabelText('Drink water'));
+    await waitFor(async () =>
+      expect(await saved()).toEqual({ date: todayIsoDate(), taskIds: ['t1'] })
+    );
+
+    await fireEvent.press(screen.getByLabelText('Read 20 pages'));
+    await fireEvent.press(screen.getByLabelText('Drink water'));
+    await waitFor(async () =>
+      expect(await saved()).toEqual({ date: todayIsoDate(), taskIds: ['t2'] })
+    );
+  });
+
+  it("restores today's ticks when you come back, without submitting", async () => {
+    await localStore.set(
+      LocalKeys.checklist,
+      JSON.stringify({ date: todayIsoDate(), taskIds: ['t2'] })
+    );
+
+    await renderWithProviders(<TodayScreen />);
+
+    await waitFor(() => expect(screen.getByLabelText('Read 20 pages')).toBeChecked());
+    expect(screen.getByLabelText('Drink water')).not.toBeChecked();
+    expect(screen.getByLabelText('1 of 2 tasks done')).toBeOnTheScreen();
+    expect(createDay).not.toHaveBeenCalled();
+  });
+
+  it("starts fresh on a new day: yesterday's ticks don't carry over", async () => {
+    await localStore.set(
+      LocalKeys.checklist,
+      JSON.stringify({ date: addDays(todayIsoDate(), -1), taskIds: ['t1', 't2'] })
+    );
+
+    await renderWithProviders(<TodayScreen />);
+
+    await screen.findByLabelText('Drink water');
+    await waitFor(async () => expect(await saved()).toBeNull());
+    expect(screen.getByLabelText('Drink water')).not.toBeChecked();
+    expect(screen.getByLabelText('Read 20 pages')).not.toBeChecked();
+  });
+
+  it('ignores saved ticks for habits that no longer exist, and never sends them', async () => {
+    await localStore.set(
+      LocalKeys.checklist,
+      JSON.stringify({ date: todayIsoDate(), taskIds: ['t1', 'deleted-habit'] })
+    );
+    createDay.mockResolvedValue(day(todayIsoDate(), ['t1']));
+
+    await renderWithProviders(<TodayScreen />);
+
+    await waitFor(() => expect(screen.getByLabelText('Drink water')).toBeChecked());
+    expect(screen.getByLabelText('1 of 2 tasks done')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText('Submit a Day'));
+
+    await waitFor(() => expect(createDay).toHaveBeenCalled());
+    expect(createDay.mock.calls[0]?.[0]).toEqual({
+      date: todayIsoDate(),
+      completedTaskIds: ['t1'],
+    });
+  });
+
+  it('forgets the saved ticks once the day is submitted', async () => {
+    await localStore.set(
+      LocalKeys.checklist,
+      JSON.stringify({ date: todayIsoDate(), taskIds: ['t1'] })
+    );
+    createDay.mockResolvedValue(day(todayIsoDate(), ['t1']));
+
+    await renderWithProviders(<TodayScreen />);
+    await waitFor(() => expect(screen.getByLabelText('Drink water')).toBeChecked());
+    await fireEvent.press(screen.getByText('Submit a Day'));
+
+    await waitFor(async () => expect(await saved()).toBeNull());
   });
 });

@@ -9,11 +9,15 @@ import { SplashScreen, Stack } from 'expo-router';
 import { useEffect } from 'react';
 
 import { useAuth } from '@/features/auth';
+import { configureNotificationHandler } from '@/features/reminders';
 import { AppProviders } from '@/providers/app-providers';
 import { useAppTheme } from '@/theme';
 
 // Keep the splash screen up until the session, theme preference and font are ready.
 SplashScreen.preventAutoHideAsync();
+
+// The 6 PM reminder shows even when the app is open at that moment.
+configureNotificationHandler();
 
 /** The app font (see `fonts` in tamagui.config.ts). Names must match its `face` map. */
 const FONT_ASSETS = { Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold, Fredoka_700Bold };

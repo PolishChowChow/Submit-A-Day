@@ -2,6 +2,7 @@ import { Paragraph, SizableText, XStack, YStack } from 'tamagui';
 
 import { ChunkyButton, ChunkyCard, Mascot, Screen } from '@/components/ui';
 import { useAuth, useCurrentUser } from '@/features/auth';
+import { ReminderToggle } from '@/features/reminders';
 
 import { GitHubConnection } from '../components/github-connection';
 import { ThemePicker } from '../components/theme-picker';
@@ -36,6 +37,7 @@ export function SettingsScreen() {
       <ChunkyCard>
         <ThemePicker />
       </ChunkyCard>
+      <ReminderToggle />
       <GitHubConnection />
       <ChunkyButton tone="danger" onPress={() => signOut()}>
         Sign out
