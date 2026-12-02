@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 
 import { ApiError } from '@/lib/api/errors';
 import { renderWithProviders } from '@/test-utils/render';
@@ -67,6 +68,48 @@ describe('GitHubSignInButton', () => {
 
     await fireEvent.press(button);
     expect(mockPromptAsync).not.toHaveBeenCalled();
+  });
+
+  describe('on a web page that is not secure (plain http, not localhost)', () => {
+    // Browsers hide crypto.subtle there, which PKCE needs: the request would never get ready.
+    let restorePlatform: () => void;
+    beforeEach(() => {
+      restorePlatform = jest.replaceProperty(Platform, 'OS', 'web').restore;
+      Object.defineProperty(globalThis, 'isSecureContext', { value: false, configurable: true });
+    });
+    afterEach(() => {
+      restorePlatform();
+      delete (globalThis as { isSecureContext?: boolean }).isSecureContext;
+    });
+
+    it('is disabled and says to open the app over https', async () => {
+      await renderWithProviders(<GitHubSignInButton />);
+
+      // By label: faking "web" here leaves the disabled button without its native accessibility
+      // role in the test renderer (in a browser it's a real <button>).
+      const button = () =>
+        screen.getByLabelText('Continue with GitHub', { includeHiddenElements: true });
+      expect(button()).toBeDisabled();
+      expect(screen.getByText(/needs a secure connection/)).toBeOnTheScreen();
+      expect(screen.getByText(/https:\/\//)).toBeOnTheScreen();
+      expect(screen.queryByText(/isn't set up/)).not.toBeOnTheScreen();
+
+      await fireEvent.press(button());
+      expect(mockPromptAsync).not.toHaveBeenCalled();
+    });
+  });
+
+  it('works normally on a secure web page (https or localhost)', async () => {
+    const restore = jest.replaceProperty(Platform, 'OS', 'web').restore;
+    Object.defineProperty(globalThis, 'isSecureContext', { value: true, configurable: true });
+    try {
+      await renderWithProviders(<GitHubSignInButton />);
+      expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeEnabled();
+      expect(screen.queryByText(/secure connection/)).not.toBeOnTheScreen();
+    } finally {
+      restore();
+      delete (globalThis as { isSecureContext?: boolean }).isSecureContext;
+    }
   });
 
   it('is enabled when configured, with no setup hint', async () => {

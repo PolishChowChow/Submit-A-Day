@@ -9,6 +9,9 @@ import { useGitHubSignIn } from '../queries';
 
 const NOT_CONFIGURED = "GitHub sign-in isn't set up in this build.";
 // Development builds say how to fix it; release builds don't show env-var names to users.
+const INSECURE_HINT =
+  'GitHub sign-in needs a secure connection. Open this app at its https:// address.';
+
 const NOT_CONFIGURED_HINT = __DEV__
   ? `${NOT_CONFIGURED} Set EXPO_PUBLIC_GITHUB_CLIENT_ID in mobile/.env and restart Expo.`
   : NOT_CONFIGURED;
@@ -45,7 +48,7 @@ export function GitHubSignInButton() {
       </ChunkyButton>
       {github.enabled ? null : (
         <Paragraph size="2" color="placeholder-color" textAlign="center">
-          {NOT_CONFIGURED_HINT}
+          {github.insecure ? INSECURE_HINT : NOT_CONFIGURED_HINT}
         </Paragraph>
       )}
       <FormError message={github.error} />
