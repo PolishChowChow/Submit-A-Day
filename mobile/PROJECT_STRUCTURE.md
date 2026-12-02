@@ -465,7 +465,7 @@ Re-run `npm run db:seed` to reset them (for example, to re-open today after subm
 `app.json` → `web.output: "single"`: the web app is a **single-page app** (one `index.html` + JavaScript), because nothing needs a server (no API routes or loaders). Any static host works; deep links like `/days/123` must fall back to `index.html`.
 
 - **Build locally**: `EXPO_PUBLIC_API_URL=https://… npx expo export -p web` → `dist/`. `EXPO_PUBLIC_*` values are baked in at build time.
-- **Image** (`Dockerfile.web`, context `mobile/`): exports the app and serves `dist/` with nginx on port 8080 (`web/nginx.conf`: SPA fallback, hashed bundles cached a year, `index.html` never cached). `.dockerignore` keeps `node_modules`, `android/`, `.env*` and certificates out.
+- **Image** (`Dockerfile.web`, context `mobile/`): exports the app and serves `dist/` with nginx on port 7779 (`web/nginx.conf`: SPA fallback, hashed bundles cached a year, `index.html` never cached). `.dockerignore` keeps `node_modules`, `android/`, `.env*` and certificates out.
   ```bash
   docker build -f Dockerfile.web -t submit-a-day-web --build-arg EXPO_PUBLIC_API_URL=https://api.your-domain --build-arg EXPO_PUBLIC_GITHUB_CLIENT_ID=<id> .
   ```
