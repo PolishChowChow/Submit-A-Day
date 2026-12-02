@@ -4,12 +4,16 @@ import { SizableText, YStack } from 'tamagui';
 
 import { QueryState, Screen } from '@/components/ui';
 
+import { CompletionChart } from '../components/completion-chart';
 import { DayListItem } from '../components/day-list-item';
 import { SubmissionCalendar } from '../components/submission-calendar';
 import { useToday } from '../hooks/use-today';
 import { useDays } from '../queries';
 
-/** `/days`, the History tab: a calendar of submissions, then every submission, newest first. */
+/**
+ * `/days`, the History tab: a calendar of submissions, the "Tasks completed" chart (week /
+ * month / year), then every submission, newest first.
+ */
 export function DaysScreen() {
   const days = useDays();
   const today = useToday();
@@ -32,6 +36,7 @@ export function DaysScreen() {
                     router.push({ pathname: '/days/[id]', params: { id: day.id } })
                   }
                 />
+                <CompletionChart days={list} today={today} />
                 {list.length > 0 ? (
                   <SizableText fontFamily="heading" size="6" fontWeight="700">
                     All submissions

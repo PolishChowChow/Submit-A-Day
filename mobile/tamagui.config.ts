@@ -13,7 +13,7 @@ import { createFont, createTamagui } from 'tamagui';
  *   too, so inputs and outlined buttons get the outline everywhere; `divider` is the soft line
  *   between list rows.
  * - `primary` (+ `primary-color` for text on it): coral red, the main action. Use it sparingly.
- * - `success` grass green (progress), `streak` flame orange, `xp` sunny yellow (levels,
+ * - `success` grass green (progress; `chart-bar` is its 3:1-contrast variant for chart marks), `streak` flame orange, `xp` sunny yellow (levels,
  *   milestones), `danger` errors, `sky` secondary highlights.
  * - `habit-1` … `habit-6`: badge colors, one per habit (see habitColor()).
  *
@@ -40,6 +40,8 @@ const palette = {
     'primary-color': '#ffffff',
     success: '#2fb36b',
     'success-muted': '#d6f5e3',
+    // Chart bars: success green deepened to reach 3:1 against the white card (#2fb36b is 2.7:1).
+    'chart-bar': '#22a05c',
     danger: '#e5383b',
     streak: '#ff8a1c',
     xp: '#ffc93c',
@@ -71,6 +73,7 @@ const palette = {
     'primary-color': '#ffffff',
     success: '#4ade80',
     'success-muted': '#17402b',
+    'chart-bar': '#4ade80',
     danger: '#ff7b7b',
     streak: '#ffa94d',
     xp: '#ffd75e',
