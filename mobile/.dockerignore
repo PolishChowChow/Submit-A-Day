@@ -1,0 +1,13 @@
+# Build context for Dockerfile.web: source only. No native folders, caches or local env files.
+node_modules
+android
+ios
+.expo
+dist
+web-build
+coverage
+*.log
+.env
+.env.*
+!.env.template
+certs/*.pem

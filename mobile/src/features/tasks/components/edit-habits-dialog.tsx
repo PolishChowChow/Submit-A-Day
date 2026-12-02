@@ -1,10 +1,10 @@
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react-native';
 import { useState, type ReactElement } from 'react';
 import { Platform, ScrollView } from 'react-native';
-import { Button, Paragraph, Separator, Spinner, XStack, YStack } from 'tamagui';
+import { Button, Paragraph, Separator, XStack, YStack } from 'tamagui';
 
 import { FormError } from '@/components/form';
-import { Dialog, PrimaryButton, QueryState } from '@/components/ui';
+import { ChunkyButton, Dialog, HabitBadge, PrimaryButton, QueryState } from '@/components/ui';
 
 import { useDeleteTask, useReorderTasks, useTasks } from '../queries';
 import type { Task } from '../types';
@@ -90,27 +90,21 @@ export function EditHabitsDialog({ open, onClose }: EditHabitsDialogProps) {
             </Paragraph>
             <FormError message={deleteTask.error?.message} />
             <XStack gap="3" justifyContent="flex-end">
-              <Button
-                variant="outlined"
+              <ChunkyButton
                 onPress={leaveDelete}
                 disabled={deleteTask.isPending}
                 aria-label="Cancel"
               >
                 Cancel
-              </Button>
-              <Button
-                variant="outlined"
-                borderColor="danger"
-                color="danger"
-                fontWeight="700"
+              </ChunkyButton>
+              <ChunkyButton
+                tone="danger"
                 onPress={() => confirmDelete(view.task)}
-                disabled={deleteTask.isPending}
-                icon={deleteTask.isPending ? <Spinner color="danger" /> : undefined}
+                loading={deleteTask.isPending}
                 aria-label="Delete"
-                aria-busy={deleteTask.isPending}
               >
                 Delete
-              </Button>
+              </ChunkyButton>
             </XStack>
           </>
         ) : (
@@ -124,9 +118,10 @@ export function EditHabitsDialog({ open, onClose }: EditHabitsDialogProps) {
                 <ScrollView style={{ maxHeight: 360 }}>
                   {list.map((task, index) => (
                     <YStack key={task.id}>
-                      {index > 0 ? <Separator borderColor="border-color" /> : null}
-                      <XStack alignItems="center" gap="1" paddingVertical="1">
-                        <Paragraph flex={1} color="color">
+                      {index > 0 ? <Separator borderColor="divider" /> : null}
+                      <XStack alignItems="center" gap="2" paddingVertical="1.5">
+                        <HabitBadge id={task.id} title={task.title} size={32} />
+                        <Paragraph flex={1} color="color" fontWeight="600">
                           {task.title}
                         </Paragraph>
                         <IconButton
@@ -154,14 +149,13 @@ export function EditHabitsDialog({ open, onClose }: EditHabitsDialogProps) {
             </QueryState>
             <FormError message={reorder.error?.message} />
             <XStack gap="3" justifyContent="space-between">
-              <Button
-                variant="outlined"
+              <ChunkyButton
                 icon={<Plus size={16} />}
                 onPress={() => setAdding(true)}
                 aria-label="Add habit"
               >
                 Add habit
-              </Button>
+              </ChunkyButton>
               <PrimaryButton size="md" onPress={closeDialog} aria-label="Done">
                 Done
               </PrimaryButton>

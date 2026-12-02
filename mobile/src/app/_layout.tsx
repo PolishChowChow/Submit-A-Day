@@ -1,12 +1,26 @@
+import {
+  Fredoka_400Regular,
+  Fredoka_500Medium,
+  Fredoka_600SemiBold,
+  Fredoka_700Bold,
+  useFonts,
+} from '@expo-google-fonts/fredoka';
 import { SplashScreen, Stack } from 'expo-router';
 import { useEffect } from 'react';
 
 import { useAuth } from '@/features/auth';
+import { configureNotificationHandler } from '@/features/reminders';
 import { AppProviders } from '@/providers/app-providers';
 import { useAppTheme } from '@/theme';
 
-// Keep the splash screen up until the session and theme preference are restored.
+// Keep the splash screen up until the session, theme preference and font are ready.
 SplashScreen.preventAutoHideAsync();
+
+// The 6 PM reminder shows even when the app is open at that moment.
+configureNotificationHandler();
+
+/** The app font (see `fonts` in tamagui.config.ts). Names must match its `face` map. */
+const FONT_ASSETS = { Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold, Fredoka_700Bold };
 
 export default function RootLayout() {
   return (
@@ -29,7 +43,9 @@ export default function RootLayout() {
 function RootNavigator() {
   const { status } = useAuth();
   const theme = useAppTheme();
-  const isReady = status !== 'loading' && theme.isReady;
+  // A font that fails to load isn't fatal: text falls back to the system font.
+  const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
+  const isReady = status !== 'loading' && theme.isReady && (fontsLoaded || fontError !== null);
 
   useEffect(() => {
     if (isReady) SplashScreen.hideAsync();

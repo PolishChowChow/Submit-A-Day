@@ -37,10 +37,13 @@ mobile/
 ├── .env.template             # Env template (committed). Copy to .env
 ├── .env                      # Local env vars (git-ignored)
 ├── app.json                  # Expo config: icons, splash, plugins, experiments
+├── plugins/                  # Local Expo config plugins (with-private-ca: trust the server's private CA)
+├── certs/                    # CA certificate for that plugin (git-ignored *.pem; add it on each build machine)
 ├── eslint.config.js          # ESLint flat config (eslint-config-expo)
 ├── tamagui.config.ts         # Tamagui tokens/themes/media (v6 preset; longhand props enabled)
 ├── tsconfig.json             # Extends expo/tsconfig.base; `@/*` → src/*
-├── assets/                   # App icon, splash, adaptive icons
+├── assets/                   # images/: app icon, splash, adaptive + monochrome icons, favicon (PNG)
+│                             # brand/: their SVG sources, all drawn from the mascot
 └── src/
     ├── app/                          # ROUTES ONLY (thin files that render feature screens)
     │   ├── _layout.tsx               # Providers + splash + auth guard (Stack.Protected)
@@ -87,6 +90,8 @@ mobile/
     │   │   ├── components/           # habit-form (shared add form; unsaved text kept as a draft in storage),
     │   │   │                         #   add-habit-dialog, edit-habits-dialog (reorder ↑/↓, delete with confirm; "Add habit" swaps to add-habit-dialog and back)
     │   │   └── types.ts              # Task, CreateTaskInput
+    │   ├── reminders/                # 6 PM "submit your day" local notification: scheduling (notifications.ts,
+    │   │                             #   no-op on web), Settings switch, useReminderSync (mounted in (app)/_layout)
     │   └── settings/
     │       ├── index.ts
     │       ├── components/           # theme-picker
@@ -99,7 +104,8 @@ mobile/
     ├── lib/                          # Framework-level plumbing, no UI
     │   ├── api/                      # Axios client, auth header, 401 handling, ApiError
     │   ├── query/                    # QueryClient defaults, app-focus refetch, conventions doc
-    │   └── storage.ts                # SecureStore / localStorage wrapper + StorageKeys (token, theme, habit draft)
+    │   ├── local-store/              # Non-secret device data: SQLite kv-store (native) / localStorage (web)
+│   └── storage.ts                # SecureStore / localStorage wrapper + StorageKeys (token, theme, habit draft)
     │
     ├── theme/                        # Automatic light/dark system
     │   ├── theme-provider.tsx        # AppThemeProvider, useAppTheme, useColorScheme
@@ -356,7 +362,7 @@ Screens never call `api` or `useQuery` with raw keys directly; they use the feat
   - React Navigation theme (headers, tab bar, screen backgrounds), built from Tamagui colors so they always match
   - Status bar style
   - Native UI (alerts, pickers, keyboard) via `Appearance.setColorScheme`
-- Web: returns `light` during server rendering, then the real scheme after hydration (no mismatch).
+- Web: the build is a single-page app (no server rendering), so the scheme is read in the browser directly.
 
 **In components, use theme tokens and never hard-coded colors:**
 ```tsx
@@ -366,6 +372,29 @@ Screens never call `api` or `useQuery` with raw keys directly; they use the feat
 ```
 Tamagui v3 tokens have **no `$` prefix** (`background`, `color`, `border-color`, `red-500`, space `"1"`–`"10"`).
 Need the scheme in code? `useColorScheme()` from `@/theme` (not from `react-native`). Need to change it? `useAppTheme().setPreference('dark')`.
+
+### Data kept on the device
+
+| What | Where | Lifetime |
+|---|---|---|
+| Auth token, habit draft, theme, reminder on/off | `@/lib/storage` (Keychain / Keystore; localStorage on web) | Until sign-out / changed |
+| Today's ticked habits (`{ date, taskIds }`) | `@/lib/local-store` (SQLite via `expo-sqlite/kv-store`; localStorage on web) | Saved on every tick; dropped on a new day, after submitting and on sign-out |
+
+Restored by `SubmitDayForm` (`features/days/checklist-store.ts`); ticks for deleted habits are ignored.
+
+### Evening reminder
+
+Local notifications (`expo-notifications`), no server: one at 18:00 for each of the next 7 days, skipping today once it's submitted. `useReminderSync` re-plans on app start, after submitting and when the Settings switch changes; sign-out cancels them. Best-effort delivery (Android may be a few minutes late; exact alarms need a permission Android 14 denies by default). Permission is asked when the reminder is first scheduled (Android 13+ needs the `reminders` channel first). Not on web.
+
+### The look ("chunky adventure")
+
+Bright, playful, game-like, and entirely our own (no third-party characters or logos):
+
+- **Palette** (`tamagui.config.ts`): warm cream / night-indigo `background`, white `surface` cards, dark `ink` outlines (also `border-color`, so inputs and outlined buttons get it), soft `divider` lines, coral `primary`, `success` green, `streak` orange, `xp` yellow, and `habit-1`…`habit-6` badge colors.
+- **Font**: Fredoka (`@expo-google-fonts/fredoka`), loaded in `src/app/_layout.tsx` before the splash screen hides; `fontFamily="heading"` for titles. Header and tab-bar fonts: `useNavigationStyles()` in `src/theme`.
+- **Building blocks** (`@/components/ui`): `ChunkyCard` (ink outline + hard offset shadow), `ChunkyButton` / `PrimaryButton` (sink into their shadow when pressed), `ProgressBar` (`tone="xp"` for level bars), `HabitBadge` + `habitColor(id)` (a stable color per habit), `Mascot` ("Sprout", our SVG critter; `mood="cheer"` for wins). New screens should compose these rather than restyle Tamagui primitives.
+- **Streak levels**: `getStreakLevel()` in `features/days/utils.ts` turns the streak into a level and the progress toward the next milestone (`STREAK_MILESTONES`).
+- Animations (mascot bob, checkbox pop, bar fill) stop with the system "reduce motion" setting.
 
 ---
 
@@ -418,11 +447,32 @@ Password for all three: **`password123`**.
 Re-run `npm run db:seed` to reset them (for example, to re-open today after submitting it). The **Skip sign-in** button only exists in mock mode: its fake token gets a 401 from the real server. Details: [server/PROJECT_STRUCTURE.md → Seed data](../server/PROJECT_STRUCTURE.md#seed-data-test-accounts).
 
 ### app.json highlights
-- Plugins: `expo-router`, `expo-splash-screen`, `expo-secure-store`
+- Identity: display name **Submit-A-Day**; Android package and iOS bundle id `com.polishchowchow.submitaday`. `slug` (`mobile`, tied to the EAS project) and `scheme` (`mobile`, used by the `mobile://oauth/github` sign-in redirect) are deliberately unchanged: renaming either needs the EAS project / server `GITHUB_REDIRECT_URIS` and GitHub app updated too
+- Icons and splash: the mascot on sunny yellow (`#FFC93C`); splash on cream (`#FFF6E0`), night indigo in dark mode. Sources in `assets/brand/`. Native resources: rebuild the app after changing them
+- Plugins: `expo-router`, `expo-splash-screen`, `expo-secure-store`, `./plugins/with-private-ca`
+- **Private CA (Android).** The server's certificate comes from a private CA. Android apps ignore CAs installed on the phone, so `with-private-ca` bundles `certs/root-ca.pem` and trusts it **only** for the domains in its `app.json` options (other hosts: system CAs only). Release builds are HTTPS-only; debug builds also allow plain HTTP so they can load JavaScript from Metro. After changing the certificate or domains: `npx expo prebuild -p android`, then rebuild. The server must send its full chain (certificate + intermediate)
 - `userInterfaceStyle: "automatic"` (required for the system theme)
 - Experiments: `typedRoutes` (hrefs are type-checked; types regenerate on `expo start`), `reactCompiler`
 
 ---
+
+### History chart
+
+`features/days/components/completion-chart.tsx` on the History tab, under the calendar: tasks completed per day (Week: last 7 days, Month: last 30) or per calendar month (Year: last 12 months). Library: **react-native-gifted-charts** (draws with react-native-svg; needs `expo-linear-gradient`, a native module). The grouping is `buildCompletionSeries()` in `completion-series.ts` (pure, tested); days without a submission count as 0. Single series: one color (`chart-bar`, the success green deepened to 3:1 contrast on the card), no legend. Tap a bar for its numbers; the summary line and **Table** view give the same numbers as text.
+
+## Web build & deployment
+
+`app.json` → `web.output: "single"`: the web app is a **single-page app** (one `index.html` + JavaScript), because nothing needs a server (no API routes or loaders). Any static host works; deep links like `/days/123` must fall back to `index.html`.
+
+- **Build locally**: `EXPO_PUBLIC_API_URL=https://… npx expo export -p web` → `dist/`. `EXPO_PUBLIC_*` values are baked in at build time.
+- **Image** (`Dockerfile.web`, context `mobile/`): exports the app and serves `dist/` with nginx on port 7779 (`web/nginx.conf`: SPA fallback, hashed bundles cached a year, `index.html` never cached). `.dockerignore` keeps `node_modules`, `android/`, `.env*` and certificates out.
+  ```bash
+  docker build -f Dockerfile.web -t submit-a-day-web --build-arg EXPO_PUBLIC_API_URL=https://api.your-domain --build-arg EXPO_PUBLIC_GITHUB_CLIENT_ID=<id> .
+  ```
+- **CI**: `.github/workflows/web.yml` tests every change to `mobile/` and, on `main`, pushes `ghcr.io/<owner>/submit-a-day-web`. Needs the repository variables `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_GITHUB_CLIENT_ID`.
+- **Run**: on the deploy host, `docker compose -f compose.prod.yml --env-file .env.production --profile web up -d` (server/compose.prod.yml; `WEB_IMAGE`, `WEB_PORT` in `.env.production`), then point the reverse proxy's app domain at `127.0.0.1:WEB_PORT`.
+- **The server must allow the web origin**: add `https://app.your-domain` to `CORS_ORIGINS`, and `https://app.your-domain/oauth/github` to `GITHUB_REDIRECT_URIS` and to the GitHub app's callback URLs.
+- On web there's no evening reminder (no local notifications), and today's ticks live in the browser's localStorage.
 
 ## Scripts & commands
 

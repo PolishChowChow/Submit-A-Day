@@ -1,7 +1,8 @@
-import { Button, Paragraph, Separator, YStack } from 'tamagui';
+import { Paragraph, SizableText, XStack, YStack } from 'tamagui';
 
-import { Screen } from '@/components/ui';
+import { ChunkyButton, ChunkyCard, Mascot, Screen } from '@/components/ui';
 import { useAuth, useCurrentUser } from '@/features/auth';
+import { ReminderToggle } from '@/features/reminders';
 
 import { GitHubConnection } from '../components/github-connection';
 import { ThemePicker } from '../components/theme-picker';
@@ -13,17 +14,34 @@ export function SettingsScreen() {
   return (
     <Screen scroll>
       {user.data ? (
-        <YStack>
-          <Paragraph fontWeight="700">{user.data.name}</Paragraph>
-          <Paragraph color="placeholder-color">{user.data.email}</Paragraph>
-        </YStack>
+        <ChunkyCard backgroundColor="xp-muted">
+          <XStack alignItems="center" gap="3">
+            <YStack
+              borderWidth={3}
+              borderColor="ink"
+              borderRadius={999}
+              backgroundColor="surface"
+              padding="1"
+            >
+              <Mascot size={56} />
+            </YStack>
+            <YStack flex={1}>
+              <SizableText fontFamily="heading" size="6" fontWeight="700">
+                {user.data.name}
+              </SizableText>
+              <Paragraph color="placeholder-color">{user.data.email}</Paragraph>
+            </YStack>
+          </XStack>
+        </ChunkyCard>
       ) : null}
-      <ThemePicker />
+      <ChunkyCard>
+        <ThemePicker />
+      </ChunkyCard>
+      <ReminderToggle />
       <GitHubConnection />
-      <Separator />
-      <Button variant="outlined" onPress={() => signOut()}>
+      <ChunkyButton tone="danger" onPress={() => signOut()}>
         Sign out
-      </Button>
+      </ChunkyButton>
     </Screen>
   );
 }

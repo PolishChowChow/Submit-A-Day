@@ -7,6 +7,8 @@ export const StorageKeys = {
   themePreference: 'theme.preference',
   /** Text left in the "Add habit" dialog when it was closed without saving. */
   habitDraft: 'habits.draft',
+  /** 'false' when the user turned the 6 PM reminder off (default: on). */
+  remindersEnabled: 'reminders.enabled',
 } as const;
 
 type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];

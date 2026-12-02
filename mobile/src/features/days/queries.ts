@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { daysApi } from './api';
+import { clearChecklist } from './checklist-store';
 import { getStreak, isSameDay } from './utils';
 
 /**
@@ -71,6 +72,8 @@ export function useCreateDay() {
   return useMutation({
     mutationFn: daysApi.create,
     onSuccess: (day) => {
+      // Submitted: the ticks saved on the device are no longer needed.
+      void clearChecklist();
       queryClient.setQueryData(dayKeys.detail(day.id), day);
       return queryClient.invalidateQueries({ queryKey: dayKeys.lists() });
     },

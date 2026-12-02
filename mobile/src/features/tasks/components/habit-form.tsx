@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
-import { Button, XStack } from 'tamagui';
+import { XStack } from 'tamagui';
 
 import { FormError, TextField } from '@/components/form';
-import { PrimaryButton } from '@/components/ui';
+import { ChunkyButton, PrimaryButton } from '@/components/ui';
 import { storage, StorageKeys } from '@/lib/storage';
 
 import { useCreateTask } from '../queries';
@@ -121,14 +121,9 @@ export function HabitForm({ form }: HabitFormProps) {
       />
       <FormError message={form.error} />
       <XStack gap="3" justifyContent="flex-end">
-        <Button
-          variant="outlined"
-          onPress={form.cancel}
-          disabled={form.isPending}
-          aria-label="Cancel"
-        >
+        <ChunkyButton onPress={form.cancel} disabled={form.isPending} aria-label="Cancel">
           Cancel
-        </Button>
+        </ChunkyButton>
         <PrimaryButton size="md" onPress={form.save} loading={form.isPending} aria-label="Save">
           Save
         </PrimaryButton>

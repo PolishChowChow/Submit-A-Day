@@ -44,7 +44,17 @@ services:
       mysql:
         condition: service_healthy
     ports:
-      - '127.0.0.1:${API_PORT:-3000}:3000'
+      - '127.0.0.1:${API_PORT:-4001}:4001'
+
+  # The web app (mobile/Dockerfile.web): static files on nginx. Optional: only started with
+  #   docker compose -f compose.prod.yml --env-file .env.production --profile web up -d
+  # Point the reverse proxy's app domain (e.g. https://app.your-domain) at 127.0.0.1:${WEB_PORT}.
+  web:
+    profiles: [web]
+    image: ${WEB_IMAGE:-submit-a-day-web:latest}
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${WEB_PORT:-7779}:7779'
 
 volumes:
   mysql-data:

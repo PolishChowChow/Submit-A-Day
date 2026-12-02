@@ -1,7 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, use, useCallback, useEffect, useState, type ReactNode } from 'react';
 
+import { cancelReminders } from '@/features/reminders/notifications';
 import { setAuthToken, setUnauthorizedHandler } from '@/lib/api';
+import { LocalKeys, localStore } from '@/lib/local-store';
 import { storage, StorageKeys } from '@/lib/storage';
 
 export type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
@@ -58,6 +60,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await storage.remove(StorageKeys.authToken).catch(() => {});
     // The next person to sign in on this device shouldn't see this user's unsaved habit.
     await storage.remove(StorageKeys.habitDraft).catch(() => {});
+    await localStore.remove(LocalKeys.checklist).catch(() => {});
+    // No "submit your day" nudges for someone who isn't signed in.
+    await cancelReminders().catch(() => {});
   }, [queryClient]);
 
   // Any 401 from the API (expired / revoked token) signs the user out.

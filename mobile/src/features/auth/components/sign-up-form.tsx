@@ -1,7 +1,8 @@
 import { useForm } from 'react-hook-form';
-import { Button, Spinner, YStack } from 'tamagui';
+import { YStack } from 'tamagui';
 
 import { FormError, TextField } from '@/components/form';
+import { PrimaryButton } from '@/components/ui';
 
 import { useSignUp } from '../queries';
 import type { SignUpInput } from '../types';
@@ -47,13 +48,9 @@ export function SignUpForm() {
         onSubmitEditing={onSubmit}
       />
       <FormError message={signUp.error?.message} />
-      <Button
-        onPress={onSubmit}
-        disabled={signUp.isPending}
-        icon={signUp.isPending ? <Spinner /> : undefined}
-      >
+      <PrimaryButton onPress={onSubmit} loading={signUp.isPending}>
         Create account
-      </Button>
+      </PrimaryButton>
     </YStack>
   );
 }
