@@ -474,6 +474,19 @@ Re-run `npm run db:seed` to reset them (for example, to re-open today after subm
 - **The server must allow the web origin**: add `https://app.your-domain` to `CORS_ORIGINS`, and `https://app.your-domain/oauth/github` to `GITHUB_REDIRECT_URIS` and to the GitHub app's callback URLs.
 - On web there's no evening reminder (no local notifications), and today's ticks live in the browser's localStorage.
 
+### PWA (install the web app)
+
+The web build is an installable Progressive Web App. Everything lives in `public/`, which Expo copies to the site root:
+
+| File | Role |
+|---|---|
+| `public/index.html` | Page template: Expo's default plus the PWA tags (manifest, `apple-touch-icon`, light/dark `theme-color`). Keep `%LANG_ISO_CODE%` and `%WEB_TITLE%` **exactly once** each: Expo replaces only the first match |
+| `public/manifest.webmanifest` | Name, colors, `standalone`, icons |
+| `public/icons/` | 192/512 px icons, a 512 px **maskable** one (mascot inside the 80% safe circle, for Android's shapes) and the 180 px `apple-touch-icon`. Rendered from `assets/brand/` |
+| `public/sw.js` | Service worker: caches the app shell and content-hashed bundles so the app opens fast and offline; **never caches API calls** (other origin) or non-GET requests. Bump `VERSION` when its caching changes |
+
+`src/lib/pwa/register-service-worker.ts` registers it from the root layout, only in production web builds on a secure page (https or localhost): in development it would keep serving old bundles. nginx (`web/nginx.conf`) serves the manifest with its MIME type and never caches `sw.js`. Installing needs HTTPS. Tests: `src/lib/pwa/__tests__/` (manifest and icon sizes, the service worker's caching rules in a sandbox, registration rules).
+
 ## Scripts & commands
 
 ```bash

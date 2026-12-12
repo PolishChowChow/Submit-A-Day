@@ -10,6 +10,7 @@ import { useEffect } from 'react';
 
 import { useAuth } from '@/features/auth';
 import { configureNotificationHandler } from '@/features/reminders';
+import { registerServiceWorker } from '@/lib/pwa/register-service-worker';
 import { AppProviders } from '@/providers/app-providers';
 import { useAppTheme } from '@/theme';
 
@@ -23,6 +24,11 @@ configureNotificationHandler();
 const FONT_ASSETS = { Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold, Fredoka_700Bold };
 
 export default function RootLayout() {
+  // Web (production): the PWA's offline shell. No-op elsewhere.
+  useEffect(() => {
+    registerServiceWorker();
+  }, []);
+
   return (
     <AppProviders>
       <RootNavigator />
