@@ -592,6 +592,8 @@ On every push to `main`, after the image is pushed, `.github/workflows/deploy.ym
 
 Deploys never run in parallel and are never cancelled halfway (concurrency group `deploy-production`).
 
+**Registry permissions**: CI pushes with the workflow's `GITHUB_TOKEN`, which may only write packages linked to this repository. The image builds set the label `org.opencontainers.image.source` to the repo, so a package **created by CI** is linked automatically. A package first created by a manual `docker push` is not: CI then fails with `denied: permission_denied: read_package`. Fix it once per package: GitHub → Packages → the package → **Package settings** → **Manage Actions access** → add this repository with role **Write** (or delete the package and let CI recreate it).
+
 **One-time setup**
 
 1. **Tailscale policy** (admin console → Access controls): define the tag and let it reach the host's SSH port only. Tag the host (e.g. `tag:prod`), or use its address as `dst`:

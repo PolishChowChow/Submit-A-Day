@@ -90,6 +90,10 @@ jobs:
         with:
           context: mobile
           file: mobile/Dockerfile.web
+          # Links the GHCR package to this repository, so a newly created package gets the repo's
+          # permissions (and GITHUB_TOKEN may push to it). Existing packages: see server/PROJECT_STRUCTURE.md.
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           push: true
           build-args: |
             EXPO_PUBLIC_API_URL=${{ vars.EXPO_PUBLIC_API_URL }}
