@@ -582,6 +582,37 @@ What gets deployed is a **Docker image of the API**, not the repository. The dep
 
 Migrations on boot assume **one** API container. Before running several replicas, move `npm run db:migrate` into a separate release step.
 
+### Continuous deployment (over Tailscale)
+
+On every push to `main`, after the image is pushed, `.github/workflows/deploy.yml` deploys it: `server.yml` deploys the `api`, `web.yml` the `web` service, each pinned to `sha-<commit>`. The production host is reachable only inside the Tailscale tailnet (a `100.x.y.z` address), so the GitHub runner joins the tailnet for the job as an **ephemeral node tagged `tag:ci`**, then uses SSH to that address:
+
+1. uploads this commit's `server/compose.prod.yml` to `DEPLOY_PATH` (the repo is the source of truth: edits made to that file on the host are overwritten),
+2. `docker compose pull <service>` and `up -d` (the api also starts `mysql`, which is left alone if it's running),
+3. checks health on the host (`/api/health`, or the web root) for up to 150 s; on failure it prints the service's logs and the job fails.
+
+Deploys never run in parallel and are never cancelled halfway (concurrency group `deploy-production`).
+
+**One-time setup**
+
+1. **Tailscale policy** (admin console → Access controls): define the tag and let it reach the host's SSH port only. Tag the host (e.g. `tag:prod`), or use its address as `dst`:
+   ```json
+   "tagOwners": { "tag:ci": ["autogroup:admin"], "tag:prod": ["autogroup:admin"] },
+   "grants": [ { "src": ["tag:ci"], "dst": ["tag:prod"], "ip": ["tcp:22"] } ]
+   ```
+   Check it with the policy file's tests before saving.
+2. **Tailscale OAuth client** (Settings → OAuth clients): scope **Auth Keys: write**, tag `tag:ci`. Copy its ID and secret.
+3. **On the host:**
+   - a deploy user that can run `docker` without `sudo` (in the `docker` group),
+   - logged in to the registry **as that user**: `docker login ghcr.io` with a token that only has `read:packages`,
+   - `DEPLOY_PATH` (e.g. `/srv/submit-a-day`) owned by it, containing a complete `.env.production`,
+   - a dedicated SSH key for CI: generate `ssh-keygen -t ed25519 -f deploy_key -N ""` on your PC, append `deploy_key.pub` to the user's `~/.ssh/authorized_keys`.
+   - `curl` installed (used by the health check).
+4. **GitHub** → Settings → Environments → **production** (add required reviewers there if deploys should wait for approval):
+   - Secrets: `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `DEPLOY_SSH_KEY` (the private `deploy_key`), `DEPLOY_SSH_KNOWN_HOSTS` (the host key, from a machine in the tailnet: `ssh-keyscan -t ed25519 100.x.y.z`).
+   - Variables: `DEPLOY_HOST` (the host's Tailscale `100.x.y.z` address; anything else is rejected), `DEPLOY_USER`, `DEPLOY_PATH`.
+
+**Manual deploys and rollback**: re-run a past workflow run (its `deploy` job redeploys that run's `sha-` image), or on the host set `API_IMAGE`/`WEB_IMAGE` to an older `sha-` tag and run `docker compose … up -d` (with `--profile web` for the web app). Manual commands use the tags in `.env.production`, not the pinned one CI deployed; `:latest` is the same image as the newest `sha-` tag.
+
 ## Not done yet
 
 Known gaps, roughly in the order they'll matter:
