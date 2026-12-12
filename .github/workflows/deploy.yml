@@ -10,7 +10,7 @@
 #   1. uploads the current server/compose.prod.yml from this commit,
 #   2. pulls the image built in this run, pinned to sha-<commit> (not :latest),
 #   3. restarts only that service (mysql is started too for the api, never recreated needlessly),
-#   4. waits until the service answers on 127.0.0.1, or fails the job and prints its logs.
+#   4. waits until the service answers on BIND_ADDRESS (default 127.0.0.1), or fails the job and prints its logs.
 #
 # One-time setup: server/PROJECT_STRUCTURE.md → Deployment → Continuous deployment.
 name: deploy
@@ -134,10 +134,12 @@ jobs:
           cd "$deploy_path"
           # Host ports come from the host's .env.production, with the compose file's defaults.
           value() { grep -E "^$1=" .env.production | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
+          # Same address the ports are published on (BIND_ADDRESS, default 127.0.0.1).
+          host="$(value BIND_ADDRESS)"; host="${host:-127.0.0.1}"
           if [ "$service" = api ]; then
-            port="$(value API_PORT)"; url="http://127.0.0.1:${port:-4001}/api/health"; profile=()
+            port="$(value API_PORT)"; url="http://$host:${port:-4001}/api/health"; profile=()
           else
-            port="$(value WEB_PORT)"; url="http://127.0.0.1:${port:-7779}/"; profile=(--profile web)
+            port="$(value WEB_PORT)"; url="http://$host:${port:-7779}/"; profile=(--profile web)
           fi
           for attempt in $(seq 1 30); do
             if curl -fsS -o /dev/null "$url"; then
