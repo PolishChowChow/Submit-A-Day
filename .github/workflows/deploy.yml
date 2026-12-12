@@ -42,6 +42,8 @@ jobs:
       cancel-in-progress: false
     env:
       DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      # Optional: the host's SSH port when it isn't 22.
+      DEPLOY_SSH_PORT: ${{ vars.DEPLOY_SSH_PORT }}
       DEPLOY_USER: ${{ vars.DEPLOY_USER }}
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
       SERVICE: ${{ inputs.service }}
@@ -86,6 +88,7 @@ jobs:
           cat > ~/.ssh/config <<EOF
           Host deploy-target
             HostName $DEPLOY_HOST
+            Port ${DEPLOY_SSH_PORT:-22}
             User $DEPLOY_USER
             IdentityFile ~/.ssh/deploy_key
             IdentitiesOnly yes

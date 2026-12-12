@@ -7,7 +7,7 @@
 #
 # Reads (from the environment):
 #   secrets:   TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET DEPLOY_SSH_KEY DEPLOY_SSH_KNOWN_HOSTS
-#   variables: DEPLOY_HOST DEPLOY_USER DEPLOY_PATH
+#   variables: DEPLOY_HOST DEPLOY_USER DEPLOY_PATH, optional DEPLOY_SSH_PORT (default 22)
 #   inputs:    SERVICE IMAGE
 set -uo pipefail
 
@@ -92,16 +92,48 @@ if [ -n "${DEPLOY_PATH:-}" ]; then
   fi
 fi
 
-# --- known_hosts must match the host (checked once both are valid; value never printed) --------
+# --- SSH port (optional variable, default 22; shown when invalid) ------------------------------
+port_ok=true
+SSH_PORT="${DEPLOY_SSH_PORT:-22}"
+if [[ ! "$SSH_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$SSH_PORT < 1 || 10#$SSH_PORT > 65535 )); then
+  error "Variable DEPLOY_SSH_PORT='$SSH_PORT' must be a port number from 1 to 65535 (leave it unset for 22)."
+  port_ok=false
+else
+  SSH_PORT=$((10#$SSH_PORT))   # "0022" → 22
+fi
+
+# --- known_hosts must match the host and port (value never printed) -----------------------------
+# ssh names a host on port 22 "100.x.y.z" (or "[100.x.y.z]:22"), and on any other port
+# "[100.x.y.z]:<port>" — which is what `ssh-keyscan -p <port>` prints.
 if [ -n "${DEPLOY_SSH_KNOWN_HOSTS:-}" ]; then
+  if [ "$SSH_PORT" = 22 ]; then keyscan="ssh-keyscan -t ed25519 ${DEPLOY_HOST:-<DEPLOY_HOST>}"
+  else keyscan="ssh-keyscan -t ed25519 -p $SSH_PORT ${DEPLOY_HOST:-<DEPLOY_HOST>}"; fi
+
   if ! awk 'NF >= 3 && $2 ~ /^(ssh-|ecdsa-)/ { found = 1 } END { exit !found }' <<<"$DEPLOY_SSH_KNOWN_HOSTS"; then
-    error "Secret DEPLOY_SSH_KNOWN_HOSTS has no host key line ('<host> <key type> <key>'). Get it with: ssh-keyscan -t ed25519 <DEPLOY_HOST>"
-  elif $host_ok &&
-       ! awk -v h="$DEPLOY_HOST" '
-           $1 ~ /^\|1\|/ { hashed = 1; next }                       # hashed entry: host not readable
-           { n = split($1, names, ","); for (i = 1; i <= n; i++) if (names[i] == h || names[i] == "[" h "]:22") found = 1 }
-           END { exit !(found || hashed) }' <<<"$DEPLOY_SSH_KNOWN_HOSTS"; then
-    error "Secret DEPLOY_SSH_KNOWN_HOSTS has no key for DEPLOY_HOST=$DEPLOY_HOST. Run 'ssh-keyscan -t ed25519 $DEPLOY_HOST' and paste its output."
+    error "Secret DEPLOY_SSH_KNOWN_HOSTS has no host key line ('<host> <key type> <key>'). Get it with: $keyscan"
+  elif $host_ok && $port_ok; then
+    # Prints: "match" (key for this host+port), "hashed" (unreadable names, accepted),
+    # "port:<n>" (key for this host but another port), or "none".
+    result="$(awk -v h="$DEPLOY_HOST" -v p="$SSH_PORT" '
+      $1 ~ /^\|1\|/ { hashed = 1; next }
+      {
+        n = split($1, names, ",")
+        for (i = 1; i <= n; i++) {
+          name = names[i]
+          if ((p == 22 && (name == h || name == "[" h "]:22")) || name == "[" h "]:" p) match_ = 1
+          else if (name == h) other = 22
+          else if (index(name, "[" h "]:") == 1) other = substr(name, length(h) + 4)
+        }
+      }
+      END { if (match_) print "match"; else if (hashed) print "hashed"; else if (other != "") print "port:" other; else print "none" }
+    ' <<<"$DEPLOY_SSH_KNOWN_HOSTS")"
+    case "$result" in
+      match | hashed) ;;
+      port:*)
+        error "Secret DEPLOY_SSH_KNOWN_HOSTS has a key for $DEPLOY_HOST on port ${result#port:}, but DEPLOY_SSH_PORT is $SSH_PORT. Run '$keyscan' and paste its output (or fix DEPLOY_SSH_PORT)." ;;
+      *)
+        error "Secret DEPLOY_SSH_KNOWN_HOSTS has no key for DEPLOY_HOST=$DEPLOY_HOST. Run '$keyscan' and paste its output." ;;
+    esac
   fi
 fi
 
@@ -120,4 +152,4 @@ if [ "$errors" -gt 0 ]; then
   echo "::error::Deployment configuration has $errors problem(s); nothing was deployed. See the messages above."
   exit 1
 fi
-echo "Deployment configuration OK: service=$SERVICE host=$DEPLOY_HOST user=$DEPLOY_USER path=$DEPLOY_PATH image=$IMAGE"
+echo "Deployment configuration OK: service=$SERVICE host=$DEPLOY_HOST port=$SSH_PORT user=$DEPLOY_USER path=$DEPLOY_PATH image=$IMAGE"
