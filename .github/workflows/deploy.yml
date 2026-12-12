@@ -1,0 +1,148 @@
+# Deploy one service to the production host, which is reachable only inside the Tailscale tailnet
+# (a 100.x.y.z address). Called by server.yml (service: api) and web.yml (service: web) after
+# they push an image; not run on its own.
+#
+# How it reaches the host: the GitHub runner joins the tailnet for the duration of the job as an
+# ephemeral node tagged tag:ci (tailscale/github-action, OAuth client), then uses plain SSH to the
+# host's 100.x address. The node disappears from the tailnet when the job ends.
+#
+# What it does on the host (DEPLOY_PATH, next to the host's own .env.production):
+#   1. uploads the current server/compose.prod.yml from this commit,
+#   2. pulls the image built in this run, pinned to sha-<commit> (not :latest),
+#   3. restarts only that service (mysql is started too for the api, never recreated needlessly),
+#   4. waits until the service answers on 127.0.0.1, or fails the job and prints its logs.
+#
+# One-time setup: server/PROJECT_STRUCTURE.md → Deployment → Continuous deployment.
+name: deploy
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: 'Compose service to deploy: api or web'
+        required: true
+        type: string
+      image:
+        description: 'Full image reference to run, e.g. ghcr.io/owner/submit-a-day-api:sha-<commit>'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Secrets and variables come from this environment (Settings → Environments → production),
+    # which can also require a manual approval before each deploy.
+    environment: production
+    # One deploy at a time across both workflows; never cancel one halfway through.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+      SERVICE: ${{ inputs.service }}
+      IMAGE: ${{ inputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            server/compose.prod.yml
+            .github/scripts/check-deploy-config.sh
+          sparse-checkout-cone-mode: false
+
+      # Every missing secret/variable and every invalid value in one go, before connecting anywhere.
+      # Secret values are never printed; invalid variables are (they aren't secret).
+      - name: Check secrets and variables
+        env:
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_OAUTH_SECRET: ${{ secrets.TS_OAUTH_SECRET }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: bash .github/scripts/check-deploy-config.sh
+
+      - name: Join the tailnet (ephemeral node, tag:ci)
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          # Waits (up to 3 minutes) until the host is reachable over the tailnet.
+          ping: ${{ vars.DEPLOY_HOST }}
+
+      - name: Set up SSH (deploy key, pinned host key)
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Host key pinned from a secret: no "accept whatever key answers" on first connect.
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ConnectTimeout 20
+            ServerAliveInterval 15
+          EOF
+          ssh deploy-target true
+
+      - name: Upload compose.prod.yml
+        run: scp server/compose.prod.yml "deploy-target:$DEPLOY_PATH/compose.prod.yml"
+
+      - name: Pull and restart ${{ inputs.service }}
+        run: |
+          ssh deploy-target "bash -s" -- "$DEPLOY_PATH" "$SERVICE" "$IMAGE" <<'REMOTE'
+          set -euo pipefail
+          deploy_path="$1"; service="$2"; image="$3"
+          cd "$deploy_path"
+          if [ ! -f .env.production ]; then
+            echo "::error::$deploy_path/.env.production is missing on the host."; exit 1
+          fi
+
+          # The image built in this run, pinned by commit. A shell variable beats --env-file, so
+          # this overrides API_IMAGE / WEB_IMAGE from .env.production for this deploy only.
+          if [ "$service" = api ]; then
+            export API_IMAGE="$image"; profile=(); targets=(mysql api)
+          else
+            export WEB_IMAGE="$image"; profile=(--profile web); targets=(web)
+          fi
+          compose() { docker compose -f compose.prod.yml --env-file .env.production "${profile[@]}" "$@"; }
+
+          compose config --quiet            # the uploaded file + the host's .env.production are valid
+          compose pull "$service"
+          compose up -d "${targets[@]}"
+          compose ps
+          REMOTE
+
+      - name: Health check
+        run: |
+          ssh deploy-target "bash -s" -- "$DEPLOY_PATH" "$SERVICE" <<'REMOTE'
+          set -uo pipefail
+          deploy_path="$1"; service="$2"
+          cd "$deploy_path"
+          # Host ports come from the host's .env.production, with the compose file's defaults.
+          value() { grep -E "^$1=" .env.production | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
+          if [ "$service" = api ]; then
+            port="$(value API_PORT)"; url="http://127.0.0.1:${port:-4001}/api/health"; profile=()
+          else
+            port="$(value WEB_PORT)"; url="http://127.0.0.1:${port:-7779}/"; profile=(--profile web)
+          fi
+          for attempt in $(seq 1 30); do
+            if curl -fsS -o /dev/null "$url"; then
+              echo "$service is healthy at $url (attempt $attempt)"; exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::$service did not become healthy at $url within 150 s"
+          docker compose -f compose.prod.yml --env-file .env.production "${profile[@]}" logs --tail=80 "$service"
+          exit 1
+          REMOTE

@@ -1,11 +1,21 @@
 import type { UseMutationResult } from '@tanstack/react-query';
 import { makeRedirectUri, useAuthRequest } from 'expo-auth-session';
 import { useCallback, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { GITHUB_CLIENT_ID } from '@/constants/config';
 import type { ApiError } from '@/lib/api';
 
 import type { GitHubAuthInput } from './types';
+
+/**
+ * True on a web page that isn't a browser "secure context": plain http on anything but localhost
+ * (e.g. http://<server-ip>:7779). Browsers hide crypto.subtle there, which PKCE needs, so the
+ * sign-in request could never be prepared. Serve the web app over https instead.
+ */
+export function isInsecureWebPage(): boolean {
+  return Platform.OS === 'web' && globalThis.isSecureContext === false;
+}
 
 /**
  * GitHub sign-in, app half: authorization code flow with PKCE (expo-auth-session).
@@ -26,7 +36,8 @@ export const githubRedirectUri = () => makeRedirectUri({ path: GITHUB_REDIRECT_P
 
 /** Opens GitHub and resolves with what the server needs, or `null` if the user backed out. */
 export function useGitHubAuthorization() {
-  const enabled = Boolean(GITHUB_CLIENT_ID);
+  const insecure = isInsecureWebPage();
+  const enabled = Boolean(GITHUB_CLIENT_ID) && !insecure;
   // Always called (rules of hooks); with no client ID it's never prompted.
   const [request, , promptAsync] = useAuthRequest(
     {
@@ -58,7 +69,7 @@ export function useGitHubAuthorization() {
     return null; // cancel / dismiss / locked
   }, [request, promptAsync]);
 
-  return { enabled, ready: request !== null, authorize };
+  return { enabled, insecure, ready: request !== null, authorize };
 }
 
 /**
@@ -68,7 +79,7 @@ export function useGitHubAuthorization() {
 export function useGitHubFlow<TData>(
   mutation: UseMutationResult<TData, ApiError, GitHubAuthInput>
 ) {
-  const { enabled, ready, authorize } = useGitHubAuthorization();
+  const { enabled, insecure, ready, authorize } = useGitHubAuthorization();
   const [authorizing, setAuthorizing] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -88,6 +99,8 @@ export function useGitHubFlow<TData>(
 
   return {
     enabled,
+    /** Off because the web page isn't secure (plain http): open the app over https. */
+    insecure,
     start,
     disabled: !ready || authorizing || mutation.isPending,
     busy: authorizing || mutation.isPending,
