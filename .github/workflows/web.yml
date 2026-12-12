@@ -3,10 +3,12 @@
 # - Pushes to main (and manual runs on main) then build the web image from mobile/Dockerfile.web
 #   and push it to GitHub Container Registry:
 #     ghcr.io/<owner>/submit-a-day-web:latest  and  :sha-<commit>
-#   The API address and GitHub client ID are baked in at build time. Set them once as repository
-#   variables (Settings → Secrets and variables → Actions → Variables):
+#   The API address and GitHub client ID are baked in at build time. Like every production
+#   setting, they are variables of the production environment
+#   (Settings → Environments → production → Environment variables):
 #     EXPO_PUBLIC_API_URL           e.g. https://submit.your-domain
 #     EXPO_PUBLIC_GITHUB_CLIENT_ID  the production GitHub app's client ID (public, not a secret)
+# - Then deploy.yml runs the new image on the production host (over Tailscale).
 name: web
 
 on:
@@ -47,6 +49,8 @@ jobs:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # Reads its build-time variables (vars.EXPO_PUBLIC_*) from the production environment.
+    environment: production
     outputs:
       image: ${{ steps.name.outputs.image }}
     permissions:
@@ -54,13 +58,24 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v5
-      - name: Check the build variables are set
+      # Public build-time values: shown in the message when invalid.
+      - name: Check the build variables
         env:
           API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
+          GITHUB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GITHUB_CLIENT_ID }}
         run: |
+          where='Settings → Environments → production → Environment variables'
           if [ -z "$API_URL" ]; then
-            echo "::error::Set the EXPO_PUBLIC_API_URL repository variable (see the top of this file)."
+            echo "::error::Variable EXPO_PUBLIC_API_URL is not set ($where)."
             exit 1
+          fi
+          # The server's origin without /api (the app adds it): https, no trailing slash.
+          if [[ ! "$API_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+            echo "::error::Variable EXPO_PUBLIC_API_URL='$API_URL' must be the API's https origin, e.g. https://submit.your-domain (no path, no trailing slash)."
+            exit 1
+          fi
+          if [ -z "$GITHUB_CLIENT_ID" ]; then
+            echo "::warning::Variable EXPO_PUBLIC_GITHUB_CLIENT_ID is not set: the web app's GitHub sign-in button will be disabled."
           fi
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3

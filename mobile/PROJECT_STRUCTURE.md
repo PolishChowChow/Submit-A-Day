@@ -469,7 +469,7 @@ Re-run `npm run db:seed` to reset them (for example, to re-open today after subm
   ```bash
   docker build -f Dockerfile.web -t submit-a-day-web --build-arg EXPO_PUBLIC_API_URL=https://api.your-domain --build-arg EXPO_PUBLIC_GITHUB_CLIENT_ID=<id> .
   ```
-- **CI**: `.github/workflows/web.yml` tests every change to `mobile/` and, on `main`, pushes `ghcr.io/<owner>/submit-a-day-web`. Needs the repository variables `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_GITHUB_CLIENT_ID`.
+- **CI**: `.github/workflows/web.yml` tests every change to `mobile/` and, on `main`, pushes `ghcr.io/<owner>/submit-a-day-web`. Needs `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_GITHUB_CLIENT_ID` as variables of the **production** environment (Settings → Environments → production), where all production settings live; the image job uses that environment.
 - **Run**: on the deploy host, `docker compose -f compose.prod.yml --env-file .env.production --profile web up -d` (server/compose.prod.yml; `WEB_IMAGE`, `WEB_PORT` in `.env.production`), then point the reverse proxy's app domain at `127.0.0.1:WEB_PORT`.
 - **The server must allow the web origin**: add `https://app.your-domain` to `CORS_ORIGINS`, and `https://app.your-domain/oauth/github` to `GITHUB_REDIRECT_URIS` and to the GitHub app's callback URLs.
 - On web there's no evening reminder (no local notifications), and today's ticks live in the browser's localStorage.
