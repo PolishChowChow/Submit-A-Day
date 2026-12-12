@@ -611,7 +611,7 @@ Deploys never run in parallel and are never cancelled halfway (concurrency group
    - `curl` installed (used by the health check).
 4. **GitHub** → Settings → Environments → **production** (add required reviewers there if deploys should wait for approval):
    - Secrets: `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`, `DEPLOY_SSH_KEY` (the private `deploy_key`), `DEPLOY_SSH_KNOWN_HOSTS` (the host key, from a machine in the tailnet: `ssh-keyscan -t ed25519 100.x.y.z`).
-   - Variables: `DEPLOY_HOST` (the host's Tailscale `100.x.y.z` address; anything else is rejected), `DEPLOY_USER`, `DEPLOY_PATH`, and `DEPLOY_SSH_PORT` only if SSH doesn't listen on 22. With another port, take the host key with `ssh-keyscan -t ed25519 -p <port> 100.x.y.z` (it prints `[100.x.y.z]:<port> …`) and allow that port instead of `tcp:22` in the Tailscale policy.
+   - Variables: `DEPLOY_HOST` (the host's Tailscale `100.x.y.z` address; anything else is rejected), `DEPLOY_USER`, `DEPLOY_PATH`, and optionally `DEPLOY_SSH_PORT`. For SSH on another port, take the host key with `ssh-keyscan -t ed25519 -p <port> 100.x.y.z` (it prints `[100.x.y.z]:<port> …`): the deploy then uses that port even without `DEPLOY_SSH_PORT`, which is only needed to make it explicit, or for hashed entries (`ssh-keyscan -H`). Allow that port instead of `tcp:22` in the Tailscale policy.
 
 **Manual deploys and rollback**: re-run a past workflow run (its `deploy` job redeploys that run's `sha-` image), or on the host set `API_IMAGE`/`WEB_IMAGE` to an older `sha-` tag and run `docker compose … up -d` (with `--profile web` for the web app). Manual commands use the tags in `.env.production`, not the pinned one CI deployed; `:latest` is the same image as the newest `sha-` tag.
 

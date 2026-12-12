@@ -7,7 +7,9 @@
 #
 # Reads (from the environment):
 #   secrets:   TS_OAUTH_CLIENT_ID TS_OAUTH_SECRET DEPLOY_SSH_KEY DEPLOY_SSH_KNOWN_HOSTS
-#   variables: DEPLOY_HOST DEPLOY_USER DEPLOY_PATH, optional DEPLOY_SSH_PORT (default 22)
+#   variables: DEPLOY_HOST DEPLOY_USER DEPLOY_PATH, optional DEPLOY_SSH_PORT (else taken from
+#              the known_hosts entry, else 22)
+#   writes:    SSH_PORT_RESOLVED to $GITHUB_ENV (the port the SSH steps use)
 #   inputs:    SERVICE IMAGE
 set -uo pipefail
 
@@ -92,49 +94,73 @@ if [ -n "${DEPLOY_PATH:-}" ]; then
   fi
 fi
 
-# --- SSH port (optional variable, default 22; shown when invalid) ------------------------------
+# --- SSH port (optional variable; shown when invalid) ------------------------------------------
+# Set explicitly with DEPLOY_SSH_PORT, or taken from the known_hosts entry below; otherwise 22.
 port_ok=true
-SSH_PORT="${DEPLOY_SSH_PORT:-22}"
-if [[ ! "$SSH_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$SSH_PORT < 1 || 10#$SSH_PORT > 65535 )); then
-  error "Variable DEPLOY_SSH_PORT='$SSH_PORT' must be a port number from 1 to 65535 (leave it unset for 22)."
-  port_ok=false
-else
-  SSH_PORT=$((10#$SSH_PORT))   # "0022" → 22
+port_explicit=false
+SSH_PORT=22
+if [ -n "${DEPLOY_SSH_PORT:-}" ]; then
+  port_explicit=true
+  if [[ ! "$DEPLOY_SSH_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$DEPLOY_SSH_PORT < 1 || 10#$DEPLOY_SSH_PORT > 65535 )); then
+    error "Variable DEPLOY_SSH_PORT='$DEPLOY_SSH_PORT' must be a port number from 1 to 65535 (or unset: the port then comes from DEPLOY_SSH_KNOWN_HOSTS, else 22)."
+    port_ok=false
+  else
+    SSH_PORT=$((10#$DEPLOY_SSH_PORT))   # "0022" → 22
+  fi
 fi
 
-# --- known_hosts must match the host and port (value never printed) -----------------------------
+# --- known_hosts must match the host and port (keys never printed) ------------------------------
 # ssh names a host on port 22 "100.x.y.z" (or "[100.x.y.z]:22"), and on any other port
-# "[100.x.y.z]:<port>" — which is what `ssh-keyscan -p <port>` prints.
+# "[100.x.y.z]:<port>", which is what `ssh-keyscan -p <port>` prints.
 if [ -n "${DEPLOY_SSH_KNOWN_HOSTS:-}" ]; then
-  if [ "$SSH_PORT" = 22 ]; then keyscan="ssh-keyscan -t ed25519 ${DEPLOY_HOST:-<DEPLOY_HOST>}"
-  else keyscan="ssh-keyscan -t ed25519 -p $SSH_PORT ${DEPLOY_HOST:-<DEPLOY_HOST>}"; fi
+  # Windows line endings and ssh-keyscan's "# host SSH-2.0-…" comment lines are tolerated.
+  known_hosts="$(tr -d '\r' <<<"$DEPLOY_SSH_KNOWN_HOSTS")"
+  # One host name per output line, from every "<names> <key type> <key>" line ("|1|…" = hashed).
+  names="$(awk '$1 !~ /^#/ && NF >= 3 && $2 ~ /^(ssh-|ecdsa-|sk-)/ { n = split($1, a, ","); for (i = 1; i <= n; i++) print a[i] }' <<<"$known_hosts")"
 
-  if ! awk 'NF >= 3 && $2 ~ /^(ssh-|ecdsa-)/ { found = 1 } END { exit !found }' <<<"$DEPLOY_SSH_KNOWN_HOSTS"; then
-    error "Secret DEPLOY_SSH_KNOWN_HOSTS has no host key line ('<host> <key type> <key>'). Get it with: $keyscan"
+  if [ -z "$names" ]; then
+    error "Secret DEPLOY_SSH_KNOWN_HOSTS has no host key line ('<host> <key type> <key>'). Get it with: ssh-keyscan -t ed25519 [-p <port>] ${DEPLOY_HOST:-<DEPLOY_HOST>}"
   elif $host_ok && $port_ok; then
-    # Prints: "match" (key for this host+port), "hashed" (unreadable names, accepted),
-    # "port:<n>" (key for this host but another port), or "none".
-    result="$(awk -v h="$DEPLOY_HOST" -v p="$SSH_PORT" '
-      $1 ~ /^\|1\|/ { hashed = 1; next }
-      {
-        n = split($1, names, ",")
-        for (i = 1; i <= n; i++) {
-          name = names[i]
-          if ((p == 22 && (name == h || name == "[" h "]:22")) || name == "[" h "]:" p) match_ = 1
-          else if (name == h) other = 22
-          else if (index(name, "[" h "]:") == 1) other = substr(name, length(h) + 4)
-        }
-      }
-      END { if (match_) print "match"; else if (hashed) print "hashed"; else if (other != "") print "port:" other; else print "none" }
-    ' <<<"$DEPLOY_SSH_KNOWN_HOSTS")"
-    case "$result" in
-      match | hashed) ;;
-      port:*)
-        error "Secret DEPLOY_SSH_KNOWN_HOSTS has a key for $DEPLOY_HOST on port ${result#port:}, but DEPLOY_SSH_PORT is $SSH_PORT. Run '$keyscan' and paste its output (or fix DEPLOY_SSH_PORT)." ;;
-      *)
-        error "Secret DEPLOY_SSH_KNOWN_HOSTS has no key for DEPLOY_HOST=$DEPLOY_HOST. Run '$keyscan' and paste its output." ;;
-    esac
+    # Ports this file has a key for, for DEPLOY_HOST (bare name = port 22).
+    ports="$(while IFS= read -r name; do
+      if [ "$name" = "$DEPLOY_HOST" ]; then echo 22
+      elif [[ "$name" == "[$DEPLOY_HOST]:"* ]]; then echo "${name#"[$DEPLOY_HOST]:"}"
+      fi
+    done <<<"$names" | sort -un)"
+    hashed=false
+    grep -q '^|1|' <<<"$names" && hashed=true
+    # Host names present (not secret: addresses and ports only), to show what doesn't match.
+    present="$(grep -v '^|1|' <<<"$names" | sort -u | paste -sd ' ' -)"
+
+    if $port_explicit; then
+      if grep -qx "$SSH_PORT" <<<"$ports" || { [ -z "$ports" ] && $hashed; }; then
+        :
+      elif [ -n "$ports" ]; then
+        error "Secret DEPLOY_SSH_KNOWN_HOSTS has a key for $DEPLOY_HOST on port(s) $(paste -sd ',' - <<<"$ports"), but DEPLOY_SSH_PORT is $SSH_PORT. Fix DEPLOY_SSH_PORT, or run 'ssh-keyscan -t ed25519 -p $SSH_PORT $DEPLOY_HOST' and paste its output."
+      else
+        error "Secret DEPLOY_SSH_KNOWN_HOSTS has no key for $DEPLOY_HOST (found entries for: ${present:-hashed names only}). Run 'ssh-keyscan -t ed25519 -p $SSH_PORT $DEPLOY_HOST' and paste its output."
+      fi
+    else
+      count="$(grep -c . <<<"$ports")"
+      if [ "$count" = 0 ]; then
+        if ! $hashed; then
+          error "Secret DEPLOY_SSH_KNOWN_HOSTS has no key for $DEPLOY_HOST (found entries for: $present). Run 'ssh-keyscan -t ed25519 [-p <port>] $DEPLOY_HOST' and paste its output."
+        fi
+      elif grep -qx 22 <<<"$ports"; then
+        SSH_PORT=22
+      elif [ "$count" = 1 ]; then
+        SSH_PORT="$ports"
+        echo "::notice::Using SSH port $SSH_PORT from the DEPLOY_SSH_KNOWN_HOSTS entry (set DEPLOY_SSH_PORT to make it explicit)."
+      else
+        error "Secret DEPLOY_SSH_KNOWN_HOSTS has keys for $DEPLOY_HOST on several ports ($(paste -sd ',' - <<<"$ports")): set DEPLOY_SSH_PORT to the one to use."
+      fi
+    fi
   fi
+fi
+
+# The resolved port, for the SSH steps of deploy.yml.
+if [ -n "${GITHUB_ENV:-}" ]; then
+  echo "SSH_PORT_RESOLVED=$SSH_PORT" >> "$GITHUB_ENV"
 fi
 
 # --- Inputs from the calling workflow (shown when invalid) --------------------------------------
